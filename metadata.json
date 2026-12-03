@@ -1,0 +1,6 @@
+{
+  "name": "BLOCK MASTER",
+  "description": "Fit the Blocks. Clear the Board. Beat Your Best! Offline 10x10 block placement puzzle game with Classic Mode, 6,000-level Campaign, and Daily Challenge.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
