@@ -99,15 +99,15 @@ jobs:
         run: |
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/release-keystore.jks"
           cat << 'EOF' > "$RUNNER_TEMP/release-signing.gradle"
-          allprojects { proj ->
-            proj.plugins.withId('com.android.application') {
-              proj.android {
-                def releaseSigning = signingConfigs.maybeCreate('release')
+          gradle.beforeProject { proj ->
+            proj.pluginManager.withPlugin('com.android.application') {
+              proj.extensions.configure('android') { ext ->
+                def releaseSigning = ext.signingConfigs.maybeCreate('release')
                 releaseSigning.storeFile = proj.file(System.getenv('RELEASE_KEYSTORE_PATH'))
                 releaseSigning.storePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
                 releaseSigning.keyAlias = System.getenv('ANDROID_KEY_ALIAS')
                 releaseSigning.keyPassword = System.getenv('ANDROID_KEY_PASSWORD')
-                buildTypes.getByName('release').signingConfig = releaseSigning
+                ext.buildTypes.getByName('release').signingConfig = releaseSigning
               }
             }
           }
@@ -122,7 +122,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew bundleRelease --init-script "$RUNNER_TEMP/release-signing.gradle" --no-daemon
+          ./gradlew bundleRelease --init-script "$RUNNER_TEMP/release-signing.gradle" --no-daemon --stacktrace
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab
 
       - name: Clean up temporary signing files
