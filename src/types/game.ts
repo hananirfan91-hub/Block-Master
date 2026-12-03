@@ -44,7 +44,9 @@ export type ScreenId =
   | 'shop'
   | 'achievements'
   | 'settings'
-  | 'howtoplay';
+  | 'howtoplay'
+  | 'privacy'
+  | 'terms';
 
 export type ObjectiveType = 'SCORE' | 'LINES' | 'COMBO' | 'CLEAR_PREFILLED';
 

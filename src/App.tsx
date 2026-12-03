@@ -28,6 +28,7 @@ import { DailyChallengeScreen } from './screens/DailyChallenge/DailyChallengeScr
 import { GamePlayScreen } from './screens/GameScreen/GamePlayScreen';
 import { HomeScreen } from './screens/HomeScreen/HomeScreen';
 import { HowToPlayScreen } from './screens/HowToPlay/HowToPlayScreen';
+import { LegalScreen } from './screens/Legal/LegalScreen';
 import { SettingsScreen } from './screens/Settings/SettingsScreen';
 import { SplashScreen } from './screens/SplashScreen/SplashScreen';
 import { ThemeShopScreen } from './screens/ThemeShop/ThemeShopScreen';
@@ -161,7 +162,7 @@ export default function App() {
         return;
       }
 
-      if (screen === 'howtoplay') {
+      if (screen === 'howtoplay' || screen === 'privacy' || screen === 'terms') {
         setScreen(prevScreen === 'settings' ? 'settings' : 'home');
         return;
       }
@@ -559,7 +560,10 @@ export default function App() {
                 type="button"
                 onClick={() => navigateTo('settings')}
                 className={`min-h-[44px] rounded-xl px-3.5 font-display font-bold text-sm flex items-center gap-2.5 transition-colors ${
-                  screen === 'settings' || screen === 'howtoplay'
+                  screen === 'settings' ||
+                  screen === 'howtoplay' ||
+                  screen === 'privacy' ||
+                  screen === 'terms'
                     ? 'bg-purple-600 text-white'
                     : 'text-indigo-100/85 hover:bg-white/10'
                 }`}
@@ -658,6 +662,8 @@ export default function App() {
             onUpdateSettings={handleUpdateSettings}
             onOpenThemeShop={() => navigateTo('shop')}
             onOpenHowToPlay={() => navigateTo('howtoplay')}
+            onOpenPrivacyPolicy={() => navigateTo('privacy')}
+            onOpenTerms={() => navigateTo('terms')}
             onResetGameData={handleResetAllData}
           />
         )}
@@ -668,6 +674,14 @@ export default function App() {
             onBack={() =>
               navigateTo(prevScreen === 'settings' ? 'settings' : 'home')
             }
+          />
+        )}
+
+        {(screen === 'privacy' || screen === 'terms') && (
+          <LegalScreen
+            key={screen}
+            initialTab={screen}
+            onBack={() => navigateTo('settings')}
           />
         )}
       </main>

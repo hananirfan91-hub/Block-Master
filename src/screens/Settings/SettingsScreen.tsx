@@ -3,9 +3,11 @@ import {
   ArrowLeft,
   BookOpen,
   ChevronRight,
+  FileText,
   Globe,
   Music,
   Palette,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Trash2,
@@ -21,6 +23,8 @@ interface SettingsScreenProps {
   onUpdateSettings: (partial: Partial<GameSettings>) => void;
   onOpenThemeShop: () => void;
   onOpenHowToPlay: () => void;
+  onOpenPrivacyPolicy: () => void;
+  onOpenTerms: () => void;
   onResetGameData: () => void;
 }
 
@@ -30,6 +34,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onUpdateSettings,
   onOpenThemeShop,
   onOpenHowToPlay,
+  onOpenPrivacyPolicy,
+  onOpenTerms,
   onResetGameData,
 }) => {
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -185,6 +191,34 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <BookOpen className="w-5 h-5 text-amber-300" />
             <span className="font-display font-bold text-sm text-white">
               How to Play
+            </span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-indigo-200" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenPrivacyPolicy}
+          className="bm-card-panel rounded-2xl px-4 py-3.5 flex items-center justify-between hover:brightness-110"
+        >
+          <div className="flex items-center gap-3">
+            <ShieldCheck className="w-5 h-5 text-emerald-300" />
+            <span className="font-display font-bold text-sm text-white">
+              Privacy Policy
+            </span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-indigo-200" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenTerms}
+          className="bm-card-panel rounded-2xl px-4 py-3.5 flex items-center justify-between hover:brightness-110"
+        >
+          <div className="flex items-center gap-3">
+            <FileText className="w-5 h-5 text-sky-300" />
+            <span className="font-display font-bold text-sm text-white">
+              Terms &amp; Conditions
             </span>
           </div>
           <ChevronRight className="w-4 h-4 text-indigo-200" />
