@@ -92,26 +92,35 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Prepare release signing keystore and Gradle init script
+      - name: Prepare release signing keystore and Gradle signing config
         if: steps.signing_check.outputs.enabled == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/release-keystore.jks"
-          cat << 'EOF' > "$RUNNER_TEMP/release-signing.gradle"
-          gradle.beforeProject { proj ->
-            proj.pluginManager.withPlugin('com.android.application') {
-              proj.extensions.configure('android') { ext ->
-                def releaseSigning = ext.signingConfigs.maybeCreate('release')
-                releaseSigning.storeFile = proj.file(System.getenv('RELEASE_KEYSTORE_PATH'))
-                releaseSigning.storePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
-                releaseSigning.keyAlias = System.getenv('ANDROID_KEY_ALIAS')
-                releaseSigning.keyPassword = System.getenv('ANDROID_KEY_PASSWORD')
-                ext.buildTypes.getByName('release').signingConfig = releaseSigning
+          keytool -list -keystore "$RUNNER_TEMP/release-keystore.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
+          if ! grep -q "signingConfigs" android/app/build.gradle; then
+            cat << 'EOF' >> android/app/build.gradle
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("RELEASE_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
               }
-            }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
           }
           EOF
+          fi
 
       - name: Build Signed Release AAB with Gradle
         if: steps.signing_check.outputs.enabled == 'true'
@@ -122,12 +131,12 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew bundleRelease --init-script "$RUNNER_TEMP/release-signing.gradle" --no-daemon --stacktrace
+          ./gradlew bundleRelease --no-daemon --stacktrace
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab
 
       - name: Clean up temporary signing files
         if: always()
-        run: rm -f "$RUNNER_TEMP/release-keystore.jks" "$RUNNER_TEMP/release-signing.gradle"
+        run: rm -f "$RUNNER_TEMP/release-keystore.jks"
 
       - name: Upload Signed Release AAB artifact
         if: steps.signing_check.outputs.enabled == 'true'
