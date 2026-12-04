@@ -14,6 +14,7 @@ import {
   DragPreviewState,
   GameBoard,
   ScorePopup,
+  SmashBurstState,
 } from '../../components/Board/GameBoard';
 import { ConfirmModal } from '../../components/Modals/ConfirmModal';
 import { GameOverModal } from '../../components/Modals/GameOverModal';
@@ -26,6 +27,7 @@ import {
   clearCompletedLines,
   cloneBoard,
   findCompletedLines,
+  findCompletedLinesWithPiece,
   placePieceOnBoard,
 } from '../../game/board/boardLogic';
 import { computeBestHint } from '../../game/hints/hintEngine';
@@ -118,6 +120,9 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   const latestPointerRef = useRef<{ x: number; y: number } | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const clearTimerRef = useRef<number | null>(null);
+  const smashBurstTimerRef = useRef<number | null>(null);
+  const scorePopupTimerRef = useRef<number | null>(null);
+  const effectSeqRef = useRef<number>(1);
   const cleanupDragListenersRef = useRef<(() => void) | null>(null);
   const announcedNewBestRef = useRef<boolean>(false);
 
@@ -130,6 +135,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   );
   const [selectedPieceIdx, setSelectedPieceIdx] = useState<number | null>(null);
   const [clearingEffect, setClearingEffect] = useState<ClearingEffectState | null>(null);
+  const [smashBurst, setSmashBurst] = useState<SmashBurstState | null>(null);
   const [scorePopup, setScorePopup] = useState<ScorePopup | null>(null);
   const [activeHint, setActiveHint] = useState<HintRecommendation | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -186,8 +192,18 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       window.clearTimeout(clearTimerRef.current);
       clearTimerRef.current = null;
     }
+    if (smashBurstTimerRef.current !== null) {
+      window.clearTimeout(smashBurstTimerRef.current);
+      smashBurstTimerRef.current = null;
+    }
+    if (scorePopupTimerRef.current !== null) {
+      window.clearTimeout(scorePopupTimerRef.current);
+      scorePopupTimerRef.current = null;
+    }
     setSelectedPieceIdx(null);
     setClearingEffect(null);
+    setSmashBurst(null);
+    setScorePopup(null);
     setActiveHint(null);
     setStatusBanner(null);
     announcedNewBestRef.current =
@@ -212,6 +228,14 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       if (clearTimerRef.current !== null) {
         window.clearTimeout(clearTimerRef.current);
         clearTimerRef.current = null;
+      }
+      if (smashBurstTimerRef.current !== null) {
+        window.clearTimeout(smashBurstTimerRef.current);
+        smashBurstTimerRef.current = null;
+      }
+      if (scorePopupTimerRef.current !== null) {
+        window.clearTimeout(scorePopupTimerRef.current);
+        scorePopupTimerRef.current = null;
       }
     };
   }, [cancelActiveDrag]);
@@ -276,14 +300,12 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     let wouldClearCols: number[] = [];
 
     if (isValid) {
-      const simBoard = placePieceOnBoard(
+      const lines = findCompletedLinesWithPiece(
         session.board,
         piece.shape,
         row,
-        col,
-        piece.color
+        col
       );
-      const lines = findCompletedLines(simBoard);
       wouldClearRows = lines.rows;
       wouldClearCols = lines.cols;
     }
@@ -365,8 +387,9 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
             if (cColor) cellColors[r * BOARD_SIZE + c] = cColor;
           }
         }
+        const effectId = ++effectSeqRef.current;
         setClearingEffect({
-          id: Date.now() + Math.random(),
+          id: effectId,
           rows,
           cols,
           cellColors,
@@ -374,7 +397,20 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         clearTimerRef.current = window.setTimeout(() => {
           clearTimerRef.current = null;
           setClearingEffect(null);
-        }, 245);
+        }, 240);
+
+        if (smashBurstTimerRef.current !== null) {
+          window.clearTimeout(smashBurstTimerRef.current);
+        }
+        setSmashBurst({
+          id: effectId,
+          rows,
+          cols,
+        });
+        smashBurstTimerRef.current = window.setTimeout(() => {
+          smashBurstTimerRef.current = null;
+          setSmashBurst(null);
+        }, 560);
 
         soundEngine.playClear(totalLines);
         hapticsManager.medium();
@@ -385,11 +421,18 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
             : scoreRes.nextStreak > 1
             ? `STREAK x${scoreRes.nextStreak}`
             : undefined;
+        if (scorePopupTimerRef.current !== null) {
+          window.clearTimeout(scorePopupTimerRef.current);
+        }
         setScorePopup({
           id: Date.now(),
           text: `+${scoreRes.totalPoints}`,
           subtext: sub,
         });
+        scorePopupTimerRef.current = window.setTimeout(() => {
+          scorePopupTimerRef.current = null;
+          setScorePopup(null);
+        }, 840);
       } else {
         soundEngine.playPlace();
         hapticsManager.light();
@@ -954,6 +997,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           bgThemeId={save.settings.activeBgThemeId}
           dragPreview={dragPreview}
           clearingEffect={clearingEffect}
+          smashBurst={smashBurst}
           activeHint={activeHint}
           hintShape={hintPiece?.shape ?? null}
           hintColor={hintPiece?.color ?? null}

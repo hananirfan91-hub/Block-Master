@@ -31,6 +31,12 @@ export interface ClearingEffectState {
   cellColors: Record<number, BlockColorId>;
 }
 
+export interface SmashBurstState {
+  id: number;
+  rows: number[];
+  cols: number[];
+}
+
 interface GameBoardProps {
   boardRef: React.RefObject<HTMLDivElement | null>;
   board: BoardGrid;
@@ -38,6 +44,7 @@ interface GameBoardProps {
   bgThemeId: string;
   dragPreview: DragPreviewState | null;
   clearingEffect: ClearingEffectState | null;
+  smashBurst: SmashBurstState | null;
   activeHint: HintRecommendation | null;
   hintShape: BlockShape | null;
   hintColor: BlockColorId | null;
@@ -165,6 +172,185 @@ const BoardCell: React.FC<BoardCellProps> = React.memo(({
   );
 });
 
+const BUTTERFLY_PALETTES = [
+  { wing: '#22d3ee', inner: '#a5f3fc' },
+  { wing: '#f472b6', inner: '#fbcfe8' },
+  { wing: '#fbbf24', inner: '#fef08a' },
+  { wing: '#a78bfa', inner: '#ddd6fe' },
+  { wing: '#34d399', inner: '#a7f3d0' },
+  { wing: '#fb7185', inner: '#fecdd3' },
+];
+
+const SmashFlightOverlay: React.FC<{ burst: SmashBurstState }> = React.memo(({ burst }) => {
+  const particles = useMemo(() => {
+    const butterflies: Array<{
+      leftPct: number;
+      topPct: number;
+      flyX: number;
+      flyY: number;
+      flyRot: number;
+      delayMs: number;
+      paletteIdx: number;
+      scale: number;
+    }> = [];
+    const motes: Array<{
+      leftPct: number;
+      topPct: number;
+      flyX: number;
+      flyY: number;
+      delayMs: number;
+      color: string;
+      round: boolean;
+    }> = [];
+
+    const maxButterflies = 12;
+    const maxMotes = 12;
+    let seed = (Math.floor(Math.abs(burst.id)) % 97) + 1;
+
+    burst.rows.forEach((r, rOrder) => {
+      const anchors = [16, 42, 68, 86];
+      anchors.forEach((xPct, idx) => {
+        if (butterflies.length < maxButterflies && idx < 3) {
+          const dir = (idx + rOrder) % 2 === 0 ? -1 : 1;
+          const pIdx = Math.abs(seed + r + idx) % BUTTERFLY_PALETTES.length;
+          butterflies.push({
+            leftPct: xPct,
+            topPct: r * 10 + 5,
+            flyX: dir * (26 + ((seed + idx * 17) % 34)),
+            flyY: -(42 + ((seed + idx * 23) % 44)),
+            flyRot: dir * (16 + ((seed + idx * 11) % 22)),
+            delayMs: idx * 28,
+            paletteIdx: pIdx,
+            scale: 0.9 + ((idx + r) % 3) * 0.14,
+          });
+        }
+        if (motes.length < maxMotes) {
+          const dir = (idx + rOrder + 1) % 2 === 0 ? -1 : 1;
+          const pIdx = Math.abs(seed + idx + rOrder) % BUTTERFLY_PALETTES.length;
+          motes.push({
+            leftPct: Math.min(94, xPct + 6),
+            topPct: r * 10 + 5,
+            flyX: dir * (18 + ((seed + idx * 19) % 38)),
+            flyY: (idx % 2 === 0 ? -1 : 1) * (22 + ((seed + idx * 13) % 32)),
+            delayMs: idx * 18,
+            color: BUTTERFLY_PALETTES[pIdx].wing,
+            round: idx % 2 === 0,
+          });
+        }
+        seed += 7;
+      });
+    });
+
+    burst.cols.forEach((c, cOrder) => {
+      const anchors = [18, 46, 74, 88];
+      anchors.forEach((yPct, idx) => {
+        if (butterflies.length < maxButterflies && idx < 3) {
+          const dir = (idx + cOrder) % 2 === 0 ? -1 : 1;
+          const pIdx = Math.abs(seed + c + idx) % BUTTERFLY_PALETTES.length;
+          butterflies.push({
+            leftPct: c * 10 + 5,
+            topPct: yPct,
+            flyX: dir * (34 + ((seed + idx * 19) % 38)),
+            flyY: -(34 + ((seed + idx * 21) % 40)),
+            flyRot: dir * (18 + ((seed + idx * 9) % 24)),
+            delayMs: idx * 28,
+            paletteIdx: pIdx,
+            scale: 0.9 + ((idx + c) % 3) * 0.14,
+          });
+        }
+        if (motes.length < maxMotes) {
+          const dir = (idx + cOrder + 1) % 2 === 0 ? -1 : 1;
+          const pIdx = Math.abs(seed + idx + cOrder) % BUTTERFLY_PALETTES.length;
+          motes.push({
+            leftPct: c * 10 + 5,
+            topPct: Math.min(94, yPct + 4),
+            flyX: dir * (22 + ((seed + idx * 17) % 36)),
+            flyY: -(18 + ((seed + idx * 15) % 36)),
+            delayMs: idx * 18,
+            color: BUTTERFLY_PALETTES[pIdx].inner,
+            round: idx % 2 === 1,
+          });
+        }
+        seed += 11;
+      });
+    });
+
+    return { butterflies, motes };
+  }, [burst]);
+
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 z-30 overflow-visible"
+      style={{ contain: 'layout style' }}
+      aria-hidden="true"
+    >
+      {particles.motes.map((m, idx) => (
+        <span
+          key={`mote_${burst.id}_${idx}`}
+          className={`absolute w-2 h-2 animate-bm-fly-mote ${
+            m.round ? 'rounded-full' : 'rounded-[2px]'
+          }`}
+          style={{
+            left: `${m.leftPct}%`,
+            top: `${m.topPct}%`,
+            backgroundColor: m.color,
+            boxShadow: `0 0 8px ${m.color}`,
+            animationDelay: `${m.delayMs}ms`,
+            ['--fly-x' as string]: `${m.flyX}px`,
+            ['--fly-y' as string]: `${m.flyY}px`,
+          }}
+        />
+      ))}
+
+      {particles.butterflies.map((b, idx) => {
+        const colors = BUTTERFLY_PALETTES[b.paletteIdx] ?? BUTTERFLY_PALETTES[0];
+        return (
+          <div
+            key={`bf_${burst.id}_${idx}`}
+            className="absolute -ml-2.5 -mt-2 animate-bm-butterfly"
+            style={{
+              left: `${b.leftPct}%`,
+              top: `${b.topPct}%`,
+              animationDelay: `${b.delayMs}ms`,
+              ['--fly-x' as string]: `${b.flyX}px`,
+              ['--fly-y' as string]: `${b.flyY}px`,
+              ['--fly-rot' as string]: `${b.flyRot}deg`,
+            }}
+          >
+            <svg
+              width={Math.round(20 * b.scale)}
+              height={Math.round(16 * b.scale)}
+              viewBox="0 0 24 20"
+              className="animate-bm-wing-flap drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]"
+            >
+              {/* Left upper & lower wings */}
+              <path
+                d="M11 10 C7 2, 1 2, 2 8 C2 11, 6 12, 11 11 Z"
+                fill={colors.wing}
+              />
+              <path
+                d="M11 11 C7 12, 3 15, 5 18 C7 19, 10 16, 11 12 Z"
+                fill={colors.inner}
+              />
+              {/* Right upper & lower wings */}
+              <path
+                d="M13 10 C17 2, 23 2, 22 8 C22 11, 18 12, 13 11 Z"
+                fill={colors.wing}
+              />
+              <path
+                d="M13 11 C17 12, 21 15, 19 18 C17 19, 14 16, 13 12 Z"
+                fill={colors.inner}
+              />
+              {/* Body */}
+              <rect x="11" y="5" width="2" height="10" rx="1" fill="#ffffff" />
+            </svg>
+          </div>
+        );
+      })}
+    </div>
+  );
+});
+
 export const GameBoard: React.FC<GameBoardProps> = React.memo(({
   boardRef,
   board,
@@ -172,6 +358,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
   bgThemeId,
   dragPreview,
   clearingEffect,
+  smashBurst,
   activeHint,
   hintShape,
   hintColor,
@@ -316,6 +503,9 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
           style={{ left: `calc(${c * 10}% + 1%)` }}
         />
       ))}
+
+      {/* Colorful Flying Butterflies & Sparkles on Line Smash */}
+      {smashBurst && <SmashFlightOverlay key={smashBurst.id} burst={smashBurst} />}
 
       {/* Floating +Score Popup matching reference */}
       {scorePopup && (

@@ -238,6 +238,47 @@
   }
 }
 
+@keyframes bm-butterfly-flight {
+  0% {
+    transform: translate3d(0, 0, 0) scale3d(0.45, 0.45, 1) rotate(0deg);
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(calc(var(--fly-x, 30px) * 0.56), calc(var(--fly-y, -48px) * 0.56 - 12px), 0) scale3d(1.08, 1.08, 1) rotate(calc(var(--fly-rot, 18deg) * 0.5));
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--fly-x, 30px), var(--fly-y, -48px), 0) scale3d(0.55, 0.55, 1) rotate(var(--fly-rot, 18deg));
+    opacity: 0;
+  }
+}
+
+@keyframes bm-wing-flap {
+  0%, 100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.32);
+  }
+}
+
+@keyframes bm-fly-mote {
+  0% {
+    transform: translate3d(0, 0, 0) scale3d(0.8, 0.8, 1) rotate(0deg);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(var(--fly-x, 26px), var(--fly-y, -38px), 0) scale3d(0.2, 0.2, 1) rotate(130deg);
+    opacity: 0;
+  }
+}
+
 @keyframes bm-place-pop {
   0% {
     transform: scale(0.75);
@@ -370,6 +411,22 @@
   animation: bm-board-smash 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.animate-bm-butterfly {
+  will-change: transform, opacity;
+  animation: bm-butterfly-flight 520ms cubic-bezier(0.18, 0.85, 0.35, 1) forwards;
+}
+
+.animate-bm-wing-flap {
+  transform-origin: center;
+  will-change: transform;
+  animation: bm-wing-flap 115ms ease-in-out infinite;
+}
+
+.animate-bm-fly-mote {
+  will-change: transform, opacity;
+  animation: bm-fly-mote 430ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 .animate-place-pop {
   will-change: transform;
   animation: bm-place-pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -418,6 +475,9 @@
   .animate-bm-beam-row,
   .animate-bm-beam-col,
   .animate-bm-board-smash,
+  .animate-bm-butterfly,
+  .animate-bm-wing-flap,
+  .animate-bm-fly-mote,
   .animate-place-pop,
   .animate-float-score,
   .animate-hint-pulse,

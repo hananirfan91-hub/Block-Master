@@ -64,7 +64,7 @@ export const BlockMasterLogo: React.FC<BlockMasterLogoProps> = ({
   );
 };
 
-export const FloatingBlocksBackdrop: React.FC = () => {
+export const FloatingBlocksBackdrop: React.FC = React.memo(() => {
   return (
     <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
       {/* Ambient radial nebula glows */}
@@ -128,4 +128,4 @@ export const FloatingBlocksBackdrop: React.FC = () => {
       />
     </div>
   );
-};
+});

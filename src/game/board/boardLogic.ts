@@ -122,6 +122,60 @@ export function findCompletedLines(board: BoardGrid): {
   };
 }
 
+export function findCompletedLinesWithPiece(
+  board: BoardGrid,
+  shape: BlockShape,
+  startRow: number,
+  startCol: number
+): {
+  rows: number[];
+  cols: number[];
+} {
+  const matrix = shape.matrix;
+  const pRows = matrix.length;
+  const pCols = matrix[0].length;
+  const rows: number[] = [];
+  const cols: number[] = [];
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    let full = true;
+    const dr = r - startRow;
+    const inPieceRow = dr >= 0 && dr < pRows;
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      if (board[r][c].filled) continue;
+      if (inPieceRow) {
+        const dc = c - startCol;
+        if (dc >= 0 && dc < pCols && matrix[dr][dc] === 1) {
+          continue;
+        }
+      }
+      full = false;
+      break;
+    }
+    if (full) rows.push(r);
+  }
+
+  for (let c = 0; c < BOARD_SIZE; c++) {
+    let full = true;
+    const dc = c - startCol;
+    const inPieceCol = dc >= 0 && dc < pCols;
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      if (board[r][c].filled) continue;
+      if (inPieceCol) {
+        const dr = r - startRow;
+        if (dr >= 0 && dr < pRows && matrix[dr][dc] === 1) {
+          continue;
+        }
+      }
+      full = false;
+      break;
+    }
+    if (full) cols.push(c);
+  }
+
+  return { rows, cols };
+}
+
 export function clearCompletedLines(
   board: BoardGrid,
   rows: number[],
