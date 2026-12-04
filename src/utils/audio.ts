@@ -254,22 +254,21 @@ class SoundEngine {
     const intensity = Math.min(4, Math.max(1, lines));
     const impactBoost = 1 + (intensity - 1) * 0.1;
 
-    this.playTone(165, 0.18, 'sine', Math.min(0.36, 0.28 * impactBoost), 0, 46, 0.004);
-    this.playTone(330, 0.11, 'triangle', Math.min(0.24, 0.19 * impactBoost), 0, 105, 0.004);
+    this.playTone(160, 0.17, 'sine', Math.min(0.36, 0.28 * impactBoost), 0, 48, 0.004);
     this.playNoiseBurst(
-      0.14,
-      Math.min(0.26, 0.2 * impactBoost),
-      1950,
-      420,
+      0.13,
+      Math.min(0.26, 0.21 * impactBoost),
+      1900,
+      440,
       0.95,
       0
     );
 
-    // 2. Smooth ascending resonant chime / combo cascade scaled by cleared lines
+    // 2. Smooth ascending resonant chime scaled by cleared lines (lightweight node count)
     const base = 523.25; // C5
     const ratios =
       lines >= 4
-        ? [1, 1.25, 1.5, 2, 2.5]
+        ? [1, 1.25, 1.5, 2]
         : lines === 3
         ? [1, 1.25, 1.5, 2]
         : lines === 2
@@ -277,27 +276,15 @@ class SoundEngine {
         : [1, 1.5];
 
     ratios.forEach((mult, idx) => {
-      const noteDelay = 0.025 + idx * 0.042;
       this.playTone(
         base * mult,
-        0.26,
+        0.24,
         idx % 2 === 0 ? 'triangle' : 'sine',
         0.18,
-        noteDelay,
+        0.02 + idx * 0.04,
         undefined,
         0.006
       );
-      if (lines >= 2) {
-        this.playTone(
-          base * mult * 0.5,
-          0.22,
-          'sine',
-          0.08,
-          noteDelay,
-          undefined,
-          0.008
-        );
-      }
     });
   }
 

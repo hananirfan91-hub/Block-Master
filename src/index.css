@@ -19,6 +19,7 @@
     padding: 0;
     overflow: hidden;
     overscroll-behavior: none;
+    touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     user-select: none;
@@ -58,14 +59,15 @@
   border-radius: 9999px;
 }
 
-/* Glossy 3D Arcade Block Bevel matching reference image */
+/* Lightweight glossy 3D block bevel optimized for mobile WebView GPU compositing */
 .bm-block-bevel {
   box-shadow:
-    inset 0 2px 1px rgba(255, 255, 255, 0.48),
-    inset 2px 0 1px rgba(255, 255, 255, 0.25),
-    inset 0 -3px 1px rgba(0, 0, 0, 0.32),
-    inset -2px 0 1px rgba(0, 0, 0, 0.18),
-    0 2px 5px rgba(0, 0, 0, 0.35);
+    inset 0 2px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.34);
+}
+
+.bm-empty-cell {
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.36);
 }
 
 /* Glossy Game Button Tactile 3D Lip */
@@ -152,12 +154,12 @@
     transform: scale3d(1.06, 1.06, 1);
     opacity: 1;
   }
-  26% {
-    transform: scale3d(1.15, 1.15, 1);
+  28% {
+    transform: scale3d(1.14, 1.14, 1);
     opacity: 1;
   }
   100% {
-    transform: scale3d(0.12, 0.12, 1) rotate(14deg);
+    transform: scale3d(0.15, 0.15, 1) rotate(12deg);
     opacity: 0;
   }
 }
@@ -374,46 +376,48 @@
 
 .bm-drag-overlay {
   will-change: transform;
+  backface-visibility: hidden;
+  contain: layout style;
 }
 
 .animate-clear-flash {
   will-change: transform, opacity;
-  animation: bm-clear-flash 205ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  animation: bm-clear-flash 185ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }
 
 .animate-smash-overlay {
   will-change: opacity;
-  animation: bm-smash-flash-overlay 190ms ease-out forwards;
+  animation: bm-smash-flash-overlay 165ms ease-out forwards;
 }
 
 .animate-bm-shard-a {
   will-change: transform, opacity;
-  animation: bm-shard-a 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: bm-shard-a 185ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-bm-shard-b {
   will-change: transform, opacity;
-  animation: bm-shard-b 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: bm-shard-b 185ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-bm-beam-row {
   will-change: transform, opacity;
-  animation: bm-beam-row 205ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: bm-beam-row 185ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-bm-beam-col {
   will-change: transform, opacity;
-  animation: bm-beam-col 205ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: bm-beam-col 185ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-bm-board-smash {
   will-change: transform;
-  animation: bm-board-smash 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: bm-board-smash 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-bm-butterfly {
   will-change: transform, opacity;
-  animation: bm-butterfly-flight 520ms cubic-bezier(0.18, 0.85, 0.35, 1) forwards;
+  animation: bm-butterfly-flight 440ms cubic-bezier(0.18, 0.85, 0.35, 1) forwards;
 }
 
 .animate-bm-wing-flap {
@@ -424,7 +428,7 @@
 
 .animate-bm-fly-mote {
   will-change: transform, opacity;
-  animation: bm-fly-mote 430ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: bm-fly-mote 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-place-pop {

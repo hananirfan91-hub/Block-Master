@@ -136,7 +136,7 @@ export default function App() {
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null;
       persistSaveData(latestSaveRef.current);
-    }, 250);
+    }, 350);
 
     return () => {
       if (saveTimerRef.current !== null) {
@@ -501,7 +501,7 @@ export default function App() {
         paddingBottom: 'var(--safe-bottom)',
       }}
     >
-      <FloatingBlocksBackdrop />
+      <FloatingBlocksBackdrop paused={screen === 'classic' || screen === 'level'} />
 
       {/* Desktop Layout Sidebar matching Reference "Desktop Layout Preview" (hidden on Android mobile) */}
       {showDesktopSidebar && (

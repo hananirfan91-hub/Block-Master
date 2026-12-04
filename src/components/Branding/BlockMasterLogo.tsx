@@ -64,68 +64,81 @@ export const BlockMasterLogo: React.FC<BlockMasterLogoProps> = ({
   );
 };
 
-export const FloatingBlocksBackdrop: React.FC = React.memo(() => {
+export const FloatingBlocksBackdrop: React.FC<{ paused?: boolean }> = React.memo(({ paused = false }) => {
   return (
     <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-      {/* Ambient radial nebula glows */}
-      <div className="absolute -top-24 -left-20 w-72 h-72 rounded-full bg-indigo-500/20 blur-3xl" />
-      <div className="absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-purple-600/20 blur-3xl" />
-      <div className="absolute -bottom-24 left-1/4 w-72 h-72 rounded-full bg-cyan-500/15 blur-3xl" />
+      {/* Lightweight radial nebula glows (no expensive Gaussian blur filter on Android) */}
+      <div
+        className="absolute -top-24 -left-20 w-72 h-72 rounded-full"
+        style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.22) 0%, transparent 70%)' }}
+      />
+      <div
+        className="absolute top-1/3 -right-24 w-80 h-80 rounded-full"
+        style={{ background: 'radial-gradient(circle, rgba(147,51,234,0.2) 0%, transparent 70%)' }}
+      />
+      <div
+        className="absolute -bottom-24 left-1/4 w-72 h-72 rounded-full"
+        style={{ background: 'radial-gradient(circle, rgba(6,182,212,0.16) 0%, transparent 70%)' }}
+      />
 
-      {/* Moving translucent block silhouettes */}
-      <div className="absolute top-[14%] left-[6%] opacity-20 grid grid-cols-2 gap-1 animate-bm-drift-a">
-        <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-cyan-400 bm-block-bevel" />
-        <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-cyan-400 bm-block-bevel" />
-        <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-cyan-400 bm-block-bevel" />
-        <div className="w-4 h-4 sm:w-5 sm:h-5" />
-      </div>
-      <div
-        className="absolute top-[20%] right-[7%] opacity-20 grid grid-cols-3 gap-1 animate-bm-drift-b"
-        style={{ animationDelay: '-3s' }}
-      >
-        <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-purple-500 bm-block-bevel" />
-        <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-purple-500 bm-block-bevel" />
-        <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-purple-500 bm-block-bevel" />
-      </div>
-      <div
-        className="absolute bottom-[18%] left-[8%] opacity-15 hidden sm:grid grid-cols-2 gap-1 animate-bm-drift-b"
-        style={{ animationDelay: '-6s' }}
-      >
-        <div className="w-5 h-5 rounded bg-amber-400 bm-block-bevel" />
-        <div className="w-5 h-5 rounded bg-amber-400 bm-block-bevel" />
-        <div className="w-5 h-5 rounded bg-amber-400 bm-block-bevel" />
-        <div className="w-5 h-5 rounded bg-amber-400 bm-block-bevel" />
-      </div>
-      <div
-        className="absolute bottom-[15%] right-[9%] opacity-20 grid grid-cols-1 gap-1 animate-bm-drift-a"
-        style={{ animationDelay: '-4s' }}
-      >
-        <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-emerald-400 bm-block-bevel" />
-        <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-emerald-400 bm-block-bevel" />
-      </div>
+      {!paused && (
+        <>
+          {/* Moving translucent block silhouettes */}
+          <div className="absolute top-[14%] left-[6%] opacity-20 grid grid-cols-2 gap-1 animate-bm-drift-a">
+            <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-cyan-400 bm-block-bevel" />
+            <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-cyan-400 bm-block-bevel" />
+            <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-cyan-400 bm-block-bevel" />
+            <div className="w-4 h-4 sm:w-5 sm:h-5" />
+          </div>
+          <div
+            className="absolute top-[20%] right-[7%] opacity-20 grid grid-cols-3 gap-1 animate-bm-drift-b"
+            style={{ animationDelay: '-3s' }}
+          >
+            <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-purple-500 bm-block-bevel" />
+            <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-purple-500 bm-block-bevel" />
+            <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-purple-500 bm-block-bevel" />
+          </div>
+          <div
+            className="absolute bottom-[18%] left-[8%] opacity-15 hidden sm:grid grid-cols-2 gap-1 animate-bm-drift-b"
+            style={{ animationDelay: '-6s' }}
+          >
+            <div className="w-5 h-5 rounded bg-amber-400 bm-block-bevel" />
+            <div className="w-5 h-5 rounded bg-amber-400 bm-block-bevel" />
+            <div className="w-5 h-5 rounded bg-amber-400 bm-block-bevel" />
+            <div className="w-5 h-5 rounded bg-amber-400 bm-block-bevel" />
+          </div>
+          <div
+            className="absolute bottom-[15%] right-[9%] opacity-20 grid grid-cols-1 gap-1 animate-bm-drift-a"
+            style={{ animationDelay: '-4s' }}
+          >
+            <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-emerald-400 bm-block-bevel" />
+            <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-emerald-400 bm-block-bevel" />
+          </div>
 
-      {/* Subtle twinkling cosmic motes & mini tiles */}
-      <div className="absolute top-[10%] left-[42%] w-2 h-2 rounded-full bg-cyan-300/60 animate-bm-twinkle" />
-      <div
-        className="absolute top-[32%] left-[22%] w-2.5 h-2.5 rounded-sm bg-amber-300/45 rotate-12 animate-bm-drift-a"
-        style={{ animationDelay: '-2s' }}
-      />
-      <div
-        className="absolute top-[46%] right-[16%] w-2 h-2 rounded-full bg-purple-300/55 animate-bm-twinkle"
-        style={{ animationDelay: '-1.4s' }}
-      />
-      <div
-        className="absolute top-[64%] left-[15%] w-2 h-2 rounded-full bg-sky-300/50 animate-bm-twinkle"
-        style={{ animationDelay: '-2.6s' }}
-      />
-      <div
-        className="absolute bottom-[28%] right-[24%] w-2.5 h-2.5 rounded-sm bg-pink-400/40 -rotate-12 animate-bm-drift-b"
-        style={{ animationDelay: '-5s' }}
-      />
-      <div
-        className="absolute bottom-[10%] left-[48%] w-1.5 h-1.5 rounded-full bg-amber-200/60 animate-bm-twinkle"
-        style={{ animationDelay: '-0.8s' }}
-      />
+          {/* Subtle twinkling cosmic motes & mini tiles */}
+          <div className="absolute top-[10%] left-[42%] w-2 h-2 rounded-full bg-cyan-300/60 animate-bm-twinkle" />
+          <div
+            className="absolute top-[32%] left-[22%] w-2.5 h-2.5 rounded-sm bg-amber-300/45 rotate-12 animate-bm-drift-a"
+            style={{ animationDelay: '-2s' }}
+          />
+          <div
+            className="absolute top-[46%] right-[16%] w-2 h-2 rounded-full bg-purple-300/55 animate-bm-twinkle"
+            style={{ animationDelay: '-1.4s' }}
+          />
+          <div
+            className="absolute top-[64%] left-[15%] w-2 h-2 rounded-full bg-sky-300/50 animate-bm-twinkle"
+            style={{ animationDelay: '-2.6s' }}
+          />
+          <div
+            className="absolute bottom-[28%] right-[24%] w-2.5 h-2.5 rounded-sm bg-pink-400/40 -rotate-12 animate-bm-drift-b"
+            style={{ animationDelay: '-5s' }}
+          />
+          <div
+            className="absolute bottom-[10%] left-[48%] w-1.5 h-1.5 rounded-full bg-amber-200/60 animate-bm-twinkle"
+            style={{ animationDelay: '-0.8s' }}
+          />
+        </>
+      )}
     </div>
   );
 });

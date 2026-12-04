@@ -71,8 +71,105 @@ interface ActiveDragMutable {
   startX: number;
   startY: number;
   touchOffsetY: number;
+  halfW: number;
+  halfH: number;
   hasMoved: boolean;
+  captureTarget: HTMLElement | null;
 }
+
+const noopSetDragTarget: React.Dispatch<
+  React.SetStateAction<{ row: number; col: number } | null>
+> = () => {};
+
+interface BoardStageProps {
+  boardRef: React.RefObject<HTMLDivElement | null>;
+  board: ActiveGameState['board'];
+  tray: ActiveGameState['tray'];
+  dragPieceIndex: number | null;
+  setDragTargetRef: React.MutableRefObject<
+    React.Dispatch<React.SetStateAction<{ row: number; col: number } | null>>
+  >;
+  blockThemeId: string;
+  bgThemeId: string;
+  clearingEffect: ClearingEffectState | null;
+  smashBurst: SmashBurstState | null;
+  activeHint: HintRecommendation | null;
+  scorePopup: ScorePopup | null;
+  onBoardCellClick: (row: number, col: number) => void;
+}
+
+const BoardStage: React.FC<BoardStageProps> = React.memo(({
+  boardRef,
+  board,
+  tray,
+  dragPieceIndex,
+  setDragTargetRef,
+  blockThemeId,
+  bgThemeId,
+  clearingEffect,
+  smashBurst,
+  activeHint,
+  scorePopup,
+  onBoardCellClick,
+}) => {
+  const [dragTarget, setDragTarget] = useState<{ row: number; col: number } | null>(
+    null
+  );
+  setDragTargetRef.current = setDragTarget;
+
+  useEffect(() => {
+    if (dragPieceIndex === null) {
+      setDragTarget(null);
+    }
+  }, [dragPieceIndex]);
+
+  const dragPreview = useMemo<DragPreviewState | null>(() => {
+    if (dragPieceIndex === null || !dragTarget) return null;
+    const piece = tray[dragPieceIndex];
+    if (!piece || piece.used) return null;
+
+    const { row, col } = dragTarget;
+    const isValid = canPlacePiece(board, piece.shape, row, col);
+    let wouldClearRows: number[] = [];
+    let wouldClearCols: number[] = [];
+
+    if (isValid) {
+      const lines = findCompletedLinesWithPiece(board, piece.shape, row, col);
+      wouldClearRows = lines.rows;
+      wouldClearCols = lines.cols;
+    }
+
+    return {
+      shape: piece.shape,
+      color: piece.color,
+      row,
+      col,
+      isValid,
+      wouldClearRows,
+      wouldClearCols,
+    };
+  }, [dragPieceIndex, dragTarget, board, tray]);
+
+  const hintPiece =
+    activeHint !== null ? tray[activeHint.pieceIndex] ?? null : null;
+
+  return (
+    <GameBoard
+      boardRef={boardRef}
+      board={board}
+      blockThemeId={blockThemeId}
+      bgThemeId={bgThemeId}
+      dragPreview={dragPreview}
+      clearingEffect={clearingEffect}
+      smashBurst={smashBurst}
+      activeHint={activeHint}
+      hintShape={hintPiece?.shape ?? null}
+      hintColor={hintPiece?.color ?? null}
+      scorePopup={scorePopup}
+      onBoardCellClick={onBoardCellClick}
+    />
+  );
+});
 
 interface GamePlayScreenProps {
   session: ActiveGameState;
@@ -118,6 +215,9 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   const dragOverlayRef = useRef<HTMLDivElement | null>(null);
   const activeDragRef = useRef<ActiveDragMutable | null>(null);
   const latestPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const setDragTargetRef = useRef<
+    React.Dispatch<React.SetStateAction<{ row: number; col: number } | null>>
+  >(noopSetDragTarget);
   const rafIdRef = useRef<number | null>(null);
   const clearTimerRef = useRef<number | null>(null);
   const smashBurstTimerRef = useRef<number | null>(null);
@@ -130,9 +230,6 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   trayRef.current = session.tray;
 
   const [drag, setDrag] = useState<DragSession | null>(null);
-  const [dragTarget, setDragTarget] = useState<{ row: number; col: number } | null>(
-    null
-  );
   const [selectedPieceIdx, setSelectedPieceIdx] = useState<number | null>(null);
   const [clearingEffect, setClearingEffect] = useState<ClearingEffectState | null>(null);
   const [smashBurst, setSmashBurst] = useState<SmashBurstState | null>(null);
@@ -177,12 +274,22 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       window.cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
     }
+    const prevDrag = activeDragRef.current;
+    if (prevDrag?.captureTarget) {
+      try {
+        if (prevDrag.captureTarget.hasPointerCapture(prevDrag.pointerId)) {
+          prevDrag.captureTarget.releasePointerCapture(prevDrag.pointerId);
+        }
+      } catch {
+        // Ignore if pointer already released
+      }
+    }
     cleanupDragListenersRef.current?.();
     cleanupDragListenersRef.current = null;
     activeDragRef.current = null;
     latestPointerRef.current = null;
     setDrag(null);
-    setDragTarget(null);
+    setDragTargetRef.current(null);
   }, []);
 
   // Reset transient UI state when switching level/mode/restarting
@@ -289,37 +396,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     []
   );
 
-  const dragPreview = useMemo<DragPreviewState | null>(() => {
-    if (!drag || !dragTarget) return null;
-    const piece = session.tray[drag.pieceIndex];
-    if (!piece || piece.used) return null;
-
-    const { row, col } = dragTarget;
-    const isValid = canPlacePiece(session.board, piece.shape, row, col);
-    let wouldClearRows: number[] = [];
-    let wouldClearCols: number[] = [];
-
-    if (isValid) {
-      const lines = findCompletedLinesWithPiece(
-        session.board,
-        piece.shape,
-        row,
-        col
-      );
-      wouldClearRows = lines.rows;
-      wouldClearCols = lines.cols;
-    }
-
-    return {
-      shape: piece.shape,
-      color: piece.color,
-      row,
-      col,
-      isValid,
-      wouldClearRows,
-      wouldClearCols,
-    };
-  }, [drag, dragTarget, session.board, session.tray]);
+  // Pre-compute board snap cell without layout reflows during drag
 
   const executeMove = useCallback(
     (pieceIndex: number, row: number, col: number) => {
@@ -397,7 +474,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         clearTimerRef.current = window.setTimeout(() => {
           clearTimerRef.current = null;
           setClearingEffect(null);
-        }, 240);
+        }, 215);
 
         if (smashBurstTimerRef.current !== null) {
           window.clearTimeout(smashBurstTimerRef.current);
@@ -410,7 +487,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         smashBurstTimerRef.current = window.setTimeout(() => {
           smashBurstTimerRef.current = null;
           setSmashBurst(null);
-        }, 560);
+        }, 485);
 
         soundEngine.playClear(totalLines);
         hapticsManager.medium();
@@ -628,11 +705,18 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   executeMoveRef.current = executeMove;
 
   const applyOverlayTransform = useCallback(
-    (clientX: number, clientY: number, touchOffsetY: number) => {
+    (
+      clientX: number,
+      clientY: number,
+      touchOffsetY: number,
+      halfW: number,
+      halfH: number
+    ) => {
       const overlay = dragOverlayRef.current;
       if (!overlay) return;
-      const yPos = clientY + touchOffsetY;
-      overlay.style.transform = `translate3d(${clientX}px, ${yPos}px, 0) translate(-50%, -50%) scale(1.03)`;
+      const xPos = clientX - halfW;
+      const yPos = clientY + touchOffsetY - halfH;
+      overlay.style.transform = `translate3d(${xPos}px, ${yPos}px, 0) scale3d(1.03, 1.03, 1)`;
     },
     []
   );
@@ -651,6 +735,13 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       e.preventDefault();
       cancelActiveDrag();
 
+      const captureEl = e.currentTarget;
+      try {
+        captureEl.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore on platforms where pointer capture throws
+      }
+
       const rect = boardRef.current?.getBoundingClientRect() ?? null;
       boardRectRef.current = rect;
       const isSm = window.innerWidth >= 640;
@@ -660,6 +751,10 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         ? Math.max(20, Math.round(((rect.width - gap * (BOARD_SIZE - 1)) / BOARD_SIZE) * 10) / 10)
         : 30;
       const touchOffsetY = e.pointerType === 'touch' ? -cellH * 2.1 : 0;
+      const shapeRows = piece.shape.matrix.length;
+      const shapeCols = piece.shape.matrix[0].length;
+      const halfW = (shapeCols * cellSize + Math.max(0, shapeCols - 1) * gap) * 0.5;
+      const halfH = (shapeRows * cellSize + Math.max(0, shapeRows - 1) * gap) * 0.5;
 
       const active: ActiveDragMutable = {
         pieceIndex: idx,
@@ -668,12 +763,15 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         startX: e.clientX,
         startY: e.clientY,
         touchOffsetY,
+        halfW,
+        halfH,
         hasMoved: false,
+        captureTarget: captureEl,
       };
       activeDragRef.current = active;
       latestPointerRef.current = { x: e.clientX, y: e.clientY };
 
-      applyOverlayTransform(e.clientX, e.clientY, touchOffsetY);
+      applyOverlayTransform(e.clientX, e.clientY, touchOffsetY, halfW, halfH);
 
       const flushTargetCell = () => {
         rafIdRef.current = null;
@@ -687,7 +785,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           pt.y,
           currentDrag.touchOffsetY
         );
-        setDragTarget((prev) => {
+        setDragTargetRef.current((prev) => {
           if (!prev && !snapped) return prev;
           if (prev && snapped && prev.row === snapped.row && prev.col === snapped.col) {
             return prev;
@@ -702,12 +800,18 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         ev.preventDefault();
 
         latestPointerRef.current = { x: ev.clientX, y: ev.clientY };
-        applyOverlayTransform(ev.clientX, ev.clientY, currentDrag.touchOffsetY);
+        applyOverlayTransform(
+          ev.clientX,
+          ev.clientY,
+          currentDrag.touchOffsetY,
+          currentDrag.halfW,
+          currentDrag.halfH
+        );
 
         if (!currentDrag.hasMoved) {
           const dx = ev.clientX - currentDrag.startX;
           const dy = ev.clientY - currentDrag.startY;
-          if (dx * dx + dy * dy >= 25) {
+          if (dx * dx + dy * dy >= 9) {
             currentDrag.hasMoved = true;
           }
         }
@@ -767,7 +871,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
 
       soundEngine.playPickup();
       setSelectedPieceIdx(idx);
-      setDragTarget(null);
+      setDragTargetRef.current(null);
       setDrag({
         pieceIndex: idx,
         pointerId: e.pointerId,
@@ -874,9 +978,6 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       pct,
     };
   }, [campaignConfig, dailyConfig, session.score, session.linesCleared, session.combosAchieved]);
-
-  const hintPiece =
-    activeHint !== null ? session.tray[activeHint.pieceIndex] ?? null : null;
 
   return (
     <div className="h-full w-full flex flex-col items-center justify-between px-3 sm:px-6 py-3 sm:py-4 select-none touch-none overflow-hidden">
@@ -990,17 +1091,17 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
 
       {/* 10x10 Board */}
       <div className="w-full flex items-center justify-center flex-1 min-h-0">
-        <GameBoard
+        <BoardStage
           boardRef={boardRef}
           board={session.board}
+          tray={session.tray}
+          dragPieceIndex={drag?.pieceIndex ?? null}
+          setDragTargetRef={setDragTargetRef}
           blockThemeId={save.settings.activeBlockThemeId}
           bgThemeId={save.settings.activeBgThemeId}
-          dragPreview={dragPreview}
           clearingEffect={clearingEffect}
           smashBurst={smashBurst}
           activeHint={activeHint}
-          hintShape={hintPiece?.shape ?? null}
-          hintColor={hintPiece?.color ?? null}
           scorePopup={scorePopup}
           onBoardCellClick={handleBoardCellTap}
         />

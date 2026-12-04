@@ -31,6 +31,7 @@ export const PiecePreview: React.FC<PiecePreviewProps> = React.memo(({
         gridTemplateRows: `repeat(${rows}, ${cellSize}px)`,
         gridTemplateColumns: `repeat(${cols}, ${cellSize}px)`,
         gap: `${gap}px`,
+        contain: 'layout style',
       }}
     >
       {shape.matrix.map((row, rIdx) =>
@@ -38,15 +39,13 @@ export const PiecePreview: React.FC<PiecePreviewProps> = React.memo(({
           val === 1 ? (
             <div
               key={`${rIdx}_${cIdx}`}
-              className="rounded-[5px] bm-block-bevel relative overflow-hidden"
+              className="rounded-[5px] bm-block-bevel"
               style={{
                 width: `${cellSize}px`,
                 height: `${cellSize}px`,
                 background: `linear-gradient(145deg, ${tone.light} 0%, ${tone.main} 45%, ${tone.dark} 100%)`,
               }}
-            >
-              <div className="absolute top-[2px] left-[2px] right-[2px] h-[25%] rounded-t-[3px] bg-white/30 pointer-events-none" />
-            </div>
+            />
           ) : (
             <div
               key={`${rIdx}_${cIdx}`}
