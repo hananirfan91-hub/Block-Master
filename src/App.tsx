@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { SplashScreen as CapSplash } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -116,18 +116,46 @@ export default function App() {
     );
   }, [save.settings]);
 
-  // Auto-persist save data after hydration
+  const latestSaveRef = useRef(save);
+  latestSaveRef.current = save;
+  const saveTimerRef = useRef<number | null>(null);
+
+  // Auto-persist save data after hydration (debounced during active moves; immediate on run finish/clear)
   useEffect(() => {
     if (!hydrated) return;
-    persistSaveData(save);
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+
+    if (!save.activeSession) {
+      persistSaveData(save);
+      return;
+    }
+
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      persistSaveData(latestSaveRef.current);
+    }, 250);
+
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
   }, [save, hydrated]);
 
-  // Flush save on app interruption / backgrounding
+  // Flush save immediately on app interruption / backgrounding
   useEffect(() => {
     if (!hydrated) return;
     const handleBackground = () => {
       if (document.visibilityState === 'hidden') {
-        persistSaveData(save);
+        if (saveTimerRef.current !== null) {
+          window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
+        persistSaveData(latestSaveRef.current);
       }
     };
     document.addEventListener('visibilitychange', handleBackground);
@@ -136,7 +164,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleBackground);
       window.removeEventListener('pagehide', handleBackground);
     };
-  }, [save, hydrated]);
+  }, [hydrated]);
 
   const navigateTo = useCallback(
     (next: ScreenId) => {
@@ -613,6 +641,7 @@ export default function App() {
             onNextLevel={handleStartCampaignLevel}
             onExitToHome={() => {
               setIsPaused(false);
+              setActiveSession(save.activeSession);
               setScreen('home');
             }}
             onToggleSound={() =>

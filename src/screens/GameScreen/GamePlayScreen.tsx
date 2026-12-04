@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { PiecePreview } from '../../components/BlockPiece/PiecePreview';
 import {
+  ClearingEffectState,
   DragPreviewState,
   GameBoard,
   ScorePopup,
@@ -45,6 +46,7 @@ import {
 import { calculateMoveScore } from '../../game/scoring/scoringEngine';
 import {
   ActiveGameState,
+  BlockColorId,
   HintRecommendation,
   PersistedSaveData,
 } from '../../types/game';
@@ -56,8 +58,18 @@ interface DragSession {
   pieceIndex: number;
   pointerId: number;
   pointerType: string;
+  cellSize: number;
+  gap: number;
+}
+
+interface ActiveDragMutable {
+  pieceIndex: number;
+  pointerId: number;
+  pointerType: string;
   startX: number;
   startY: number;
+  touchOffsetY: number;
+  hasMoved: boolean;
 }
 
 interface GamePlayScreenProps {
@@ -102,17 +114,22 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   const boardRef = useRef<HTMLDivElement | null>(null);
   const boardRectRef = useRef<DOMRect | null>(null);
   const dragOverlayRef = useRef<HTMLDivElement | null>(null);
+  const activeDragRef = useRef<ActiveDragMutable | null>(null);
   const latestPointerRef = useRef<{ x: number; y: number } | null>(null);
   const rafIdRef = useRef<number | null>(null);
+  const clearTimerRef = useRef<number | null>(null);
+  const cleanupDragListenersRef = useRef<(() => void) | null>(null);
   const announcedNewBestRef = useRef<boolean>(false);
+
+  const trayRef = useRef(session.tray);
+  trayRef.current = session.tray;
 
   const [drag, setDrag] = useState<DragSession | null>(null);
   const [dragTarget, setDragTarget] = useState<{ row: number; col: number } | null>(
     null
   );
   const [selectedPieceIdx, setSelectedPieceIdx] = useState<number | null>(null);
-  const [clearingRows, setClearingRows] = useState<number[]>([]);
-  const [clearingCols, setClearingCols] = useState<number[]>([]);
+  const [clearingEffect, setClearingEffect] = useState<ClearingEffectState | null>(null);
   const [scorePopup, setScorePopup] = useState<ScorePopup | null>(null);
   const [activeHint, setActiveHint] = useState<HintRecommendation | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -149,13 +166,28 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     [session.mode, session.dailyDateKey]
   );
 
-  // Reset transient UI state when switching level/mode/restarting
-  useEffect(() => {
+  const cancelActiveDrag = useCallback(() => {
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    cleanupDragListenersRef.current?.();
+    cleanupDragListenersRef.current = null;
+    activeDragRef.current = null;
+    latestPointerRef.current = null;
     setDrag(null);
     setDragTarget(null);
+  }, []);
+
+  // Reset transient UI state when switching level/mode/restarting
+  useEffect(() => {
+    cancelActiveDrag();
+    if (clearTimerRef.current !== null) {
+      window.clearTimeout(clearTimerRef.current);
+      clearTimerRef.current = null;
+    }
     setSelectedPieceIdx(null);
-    setClearingRows([]);
-    setClearingCols([]);
+    setClearingEffect(null);
     setActiveHint(null);
     setStatusBanner(null);
     announcedNewBestRef.current =
@@ -165,7 +197,24 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       session.score > session.startingBestScore;
     setGameOverState({ open: false, coinsEarned: 0, isNewRecord: false });
     setVictoryState({ open: false, stars: 3, coinsEarned: 0, xpEarned: 0 });
-  }, [session.startedAt, session.levelId, session.mode]);
+  }, [session.startedAt, session.levelId, session.mode, cancelActiveDrag]);
+
+  // Cancel any active drag if paused or a modal opens, and cleanup on unmount
+  useEffect(() => {
+    if (isPaused || gameOverState.open || victoryState.open) {
+      cancelActiveDrag();
+    }
+  }, [isPaused, gameOverState.open, victoryState.open, cancelActiveDrag]);
+
+  useEffect(() => {
+    return () => {
+      cancelActiveDrag();
+      if (clearTimerRef.current !== null) {
+        window.clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = null;
+      }
+    };
+  }, [cancelActiveDrag]);
 
   const showBanner = useCallback((msg: string) => {
     setStatusBanner(msg);
@@ -180,19 +229,17 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       pieceIndex: number,
       clientX: number,
       clientY: number,
-      pointerType: string
+      touchOffsetY: number
     ): { row: number; col: number } | null => {
       const rect = boardRectRef.current ?? boardRef.current?.getBoundingClientRect() ?? null;
-      const piece = session.tray[pieceIndex];
+      const piece = trayRef.current[pieceIndex];
       if (!rect || !piece || piece.used) return null;
 
       const cellW = rect.width / BOARD_SIZE;
       const cellH = rect.height / BOARD_SIZE;
 
-      // Lift dragged piece above finger on touch screens so thumb doesn't occlude target cells
-      const yOffset = pointerType === 'touch' ? -cellH * 2.1 : 0;
       const targetCenterX = clientX;
-      const targetCenterY = clientY + yOffset;
+      const targetCenterY = clientY + touchOffsetY;
 
       const shapeRows = piece.shape.matrix.length;
       const shapeCols = piece.shape.matrix[0].length;
@@ -215,7 +262,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         col: Math.round(rawCol),
       };
     },
-    [session.tray]
+    []
   );
 
   const dragPreview = useMemo<DragPreviewState | null>(() => {
@@ -254,6 +301,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
 
   const executeMove = useCallback(
     (pieceIndex: number, row: number, col: number) => {
+      if (gameOverState.open || victoryState.open) return false;
       const piece = session.tray[pieceIndex];
       if (!piece || piece.used) return false;
       if (!canPlacePiece(session.board, piece.shape, row, col)) {
@@ -301,12 +349,32 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       const nextMoves = session.movesUsed + 1;
 
       if (totalLines > 0) {
-        setClearingRows(rows);
-        setClearingCols(cols);
-        window.setTimeout(() => {
-          setClearingRows([]);
-          setClearingCols([]);
-        }, 320);
+        if (clearTimerRef.current !== null) {
+          window.clearTimeout(clearTimerRef.current);
+        }
+        const cellColors: Record<number, BlockColorId> = {};
+        for (const r of rows) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            const cColor = placedBoard[r][c].color;
+            if (cColor) cellColors[r * BOARD_SIZE + c] = cColor;
+          }
+        }
+        for (const c of cols) {
+          for (let r = 0; r < BOARD_SIZE; r++) {
+            const cColor = placedBoard[r][c].color;
+            if (cColor) cellColors[r * BOARD_SIZE + c] = cColor;
+          }
+        }
+        setClearingEffect({
+          id: Date.now() + Math.random(),
+          rows,
+          cols,
+          cellColors,
+        });
+        clearTimerRef.current = window.setTimeout(() => {
+          clearTimerRef.current = null;
+          setClearingEffect(null);
+        }, 245);
 
         soundEngine.playClear(totalLines);
         hapticsManager.medium();
@@ -392,7 +460,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         const stars = calculateLevelStars(campaignConfig, nextScore, nextMoves);
         soundEngine.playWin();
         hapticsManager.success();
-        onUpdateSession(null);
+        onUpdateSession(nextSession);
         onRecordRunCompletion({
           mode: 'campaign',
           score: nextScore,
@@ -427,7 +495,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         const xp = alreadyClaimed ? 60 : dailyConfig.rewardXp;
         soundEngine.playWin();
         hapticsManager.success();
-        onUpdateSession(null);
+        onUpdateSession(nextSession);
         onRecordRunCompletion({
           mode: 'daily',
           score: nextScore,
@@ -471,7 +539,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           : 5;
         const xpEarned = calculateClassicRunXp(nextScore, nextLines);
 
-        onUpdateSession(null);
+        onUpdateSession(nextSession);
         onRecordRunCompletion({
           mode: session.mode,
           score: nextScore,
@@ -503,6 +571,8 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       session,
       campaignConfig,
       dailyConfig,
+      gameOverState.open,
+      victoryState.open,
       save.dailyCompletedDates,
       save.stats.classicBestScore,
       showBanner,
@@ -511,90 +581,167 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     ]
   );
 
-  // GPU-accelerated rAF drag loop: updates overlay transform directly at 60-120fps,
-  // and only triggers React state updates when the snapped target cell changes.
-  useEffect(() => {
-    if (!drag) return;
+  const executeMoveRef = useRef(executeMove);
+  executeMoveRef.current = executeMove;
 
-    const applyVisualTransform = (clientX: number, clientY: number) => {
+  const applyOverlayTransform = useCallback(
+    (clientX: number, clientY: number, touchOffsetY: number) => {
       const overlay = dragOverlayRef.current;
       if (!overlay) return;
-      const yPos = drag.pointerType === 'touch' ? clientY - 68 : clientY;
-      overlay.style.transform = `translate3d(${clientX}px, ${yPos}px, 0) translate(-50%, -50%) scale(1.06)`;
-    };
+      const yPos = clientY + touchOffsetY;
+      overlay.style.transform = `translate3d(${clientX}px, ${yPos}px, 0) translate(-50%, -50%) scale(1.03)`;
+    },
+    []
+  );
 
-    applyVisualTransform(drag.startX, drag.startY);
+  // Attach drag listeners synchronously inside pointerdown for zero startup lag
+  const startPieceDrag = useCallback(
+    (idx: number, e: React.PointerEvent<HTMLDivElement>) => {
+      const piece = trayRef.current[idx];
+      if (!piece || piece.used || isPaused || gameOverState.open || victoryState.open) {
+        return;
+      }
+      if (e.pointerType === 'mouse' && e.button !== 0) {
+        return;
+      }
 
-    const flushFrame = () => {
-      rafIdRef.current = null;
-      const pt = latestPointerRef.current;
-      if (!pt) return;
-      applyVisualTransform(pt.x, pt.y);
-
-      const snapped = getSnappedCellFromPointer(
-        drag.pieceIndex,
-        pt.x,
-        pt.y,
-        drag.pointerType
-      );
-      setDragTarget((prev) => {
-        if (!prev && !snapped) return prev;
-        if (prev && snapped && prev.row === snapped.row && prev.col === snapped.col) {
-          return prev;
-        }
-        return snapped;
-      });
-    };
-
-    const handleMove = (e: PointerEvent) => {
-      if (e.pointerId !== drag.pointerId) return;
       e.preventDefault();
+      cancelActiveDrag();
+
+      const rect = boardRef.current?.getBoundingClientRect() ?? null;
+      boardRectRef.current = rect;
+      const isSm = window.innerWidth >= 640;
+      const gap = isSm ? 4 : 3;
+      const cellH = rect ? rect.height / BOARD_SIZE : 34;
+      const cellSize = rect
+        ? Math.max(20, Math.round(((rect.width - gap * (BOARD_SIZE - 1)) / BOARD_SIZE) * 10) / 10)
+        : 30;
+      const touchOffsetY = e.pointerType === 'touch' ? -cellH * 2.1 : 0;
+
+      const active: ActiveDragMutable = {
+        pieceIndex: idx,
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        startX: e.clientX,
+        startY: e.clientY,
+        touchOffsetY,
+        hasMoved: false,
+      };
+      activeDragRef.current = active;
       latestPointerRef.current = { x: e.clientX, y: e.clientY };
-      if (rafIdRef.current === null) {
-        rafIdRef.current = window.requestAnimationFrame(flushFrame);
-      }
-    };
 
-    const handleResize = () => {
-      boardRectRef.current = boardRef.current?.getBoundingClientRect() ?? null;
-    };
+      applyOverlayTransform(e.clientX, e.clientY, touchOffsetY);
 
-    const handleUp = (e: PointerEvent) => {
-      if (e.pointerId !== drag.pointerId) return;
-      if (rafIdRef.current !== null) {
-        window.cancelAnimationFrame(rafIdRef.current);
+      const flushTargetCell = () => {
         rafIdRef.current = null;
-      }
-      const snapped = getSnappedCellFromPointer(
-        drag.pieceIndex,
-        e.clientX,
-        e.clientY,
-        drag.pointerType
-      );
-      latestPointerRef.current = null;
-      setDrag(null);
+        const currentDrag = activeDragRef.current;
+        const pt = latestPointerRef.current;
+        if (!currentDrag || !pt || !currentDrag.hasMoved) return;
+
+        const snapped = getSnappedCellFromPointer(
+          currentDrag.pieceIndex,
+          pt.x,
+          pt.y,
+          currentDrag.touchOffsetY
+        );
+        setDragTarget((prev) => {
+          if (!prev && !snapped) return prev;
+          if (prev && snapped && prev.row === snapped.row && prev.col === snapped.col) {
+            return prev;
+          }
+          return snapped;
+        });
+      };
+
+      const handleMove = (ev: PointerEvent) => {
+        const currentDrag = activeDragRef.current;
+        if (!currentDrag || ev.pointerId !== currentDrag.pointerId) return;
+        ev.preventDefault();
+
+        latestPointerRef.current = { x: ev.clientX, y: ev.clientY };
+        applyOverlayTransform(ev.clientX, ev.clientY, currentDrag.touchOffsetY);
+
+        if (!currentDrag.hasMoved) {
+          const dx = ev.clientX - currentDrag.startX;
+          const dy = ev.clientY - currentDrag.startY;
+          if (dx * dx + dy * dy >= 25) {
+            currentDrag.hasMoved = true;
+          }
+        }
+
+        if (currentDrag.hasMoved && rafIdRef.current === null) {
+          rafIdRef.current = window.requestAnimationFrame(flushTargetCell);
+        }
+      };
+
+      const handleResize = () => {
+        const nextRect = boardRef.current?.getBoundingClientRect() ?? null;
+        boardRectRef.current = nextRect;
+        const currentDrag = activeDragRef.current;
+        if (currentDrag && nextRect && currentDrag.pointerType === 'touch') {
+          currentDrag.touchOffsetY = -(nextRect.height / BOARD_SIZE) * 2.1;
+        }
+      };
+
+      const handleFinish = (ev: PointerEvent) => {
+        const currentDrag = activeDragRef.current;
+        if (!currentDrag || ev.pointerId !== currentDrag.pointerId) return;
+
+        const shouldPlace = ev.type === 'pointerup' && currentDrag.hasMoved;
+        const snapped = shouldPlace
+          ? getSnappedCellFromPointer(
+              currentDrag.pieceIndex,
+              ev.clientX,
+              ev.clientY,
+              currentDrag.touchOffsetY
+            )
+          : null;
+
+        cancelActiveDrag();
+
+        if (snapped) {
+          executeMoveRef.current(currentDrag.pieceIndex, snapped.row, snapped.col);
+        }
+      };
+
+      const handleBlur = () => {
+        cancelActiveDrag();
+      };
+
+      window.addEventListener('pointermove', handleMove, { passive: false });
+      window.addEventListener('pointerup', handleFinish);
+      window.addEventListener('pointercancel', handleFinish);
+      window.addEventListener('blur', handleBlur);
+      window.addEventListener('resize', handleResize);
+
+      cleanupDragListenersRef.current = () => {
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleFinish);
+        window.removeEventListener('pointercancel', handleFinish);
+        window.removeEventListener('blur', handleBlur);
+        window.removeEventListener('resize', handleResize);
+      };
+
+      soundEngine.playPickup();
+      setSelectedPieceIdx(idx);
       setDragTarget(null);
-      if (snapped) {
-        executeMove(drag.pieceIndex, snapped.row, snapped.col);
-      }
-    };
-
-    window.addEventListener('pointermove', handleMove, { passive: false });
-    window.addEventListener('pointerup', handleUp);
-    window.addEventListener('pointercancel', handleUp);
-    window.addEventListener('resize', handleResize);
-
-    return () => {
-      if (rafIdRef.current !== null) {
-        window.cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-      window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('pointerup', handleUp);
-      window.removeEventListener('pointercancel', handleUp);
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [drag, getSnappedCellFromPointer, executeMove]);
+      setDrag({
+        pieceIndex: idx,
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        cellSize,
+        gap,
+      });
+    },
+    [
+      isPaused,
+      gameOverState.open,
+      victoryState.open,
+      cancelActiveDrag,
+      applyOverlayTransform,
+      getSnappedCellFromPointer,
+    ]
+  );
 
   const handleUndo = () => {
     if (!session.undoSnapshot) return;
@@ -639,12 +786,15 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     showBanner(hint.reason);
   };
 
-  const handleBoardCellTap = (row: number, col: number) => {
-    if (selectedPieceIdx === null) return;
-    const piece = session.tray[selectedPieceIdx];
-    if (!piece || piece.used) return;
-    executeMove(selectedPieceIdx, row, col);
-  };
+  const handleBoardCellTap = useCallback(
+    (row: number, col: number) => {
+      if (selectedPieceIdx === null) return;
+      const piece = session.tray[selectedPieceIdx];
+      if (!piece || piece.used) return;
+      executeMove(selectedPieceIdx, row, col);
+    },
+    [selectedPieceIdx, session.tray, executeMove]
+  );
 
   const displayBestScore = Math.max(
     save.stats.classicBestScore,
@@ -803,8 +953,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           blockThemeId={save.settings.activeBlockThemeId}
           bgThemeId={save.settings.activeBgThemeId}
           dragPreview={dragPreview}
-          clearingRows={clearingRows}
-          clearingCols={clearingCols}
+          clearingEffect={clearingEffect}
           activeHint={activeHint}
           hintShape={hintPiece?.shape ?? null}
           hintColor={hintPiece?.color ?? null}
@@ -828,33 +977,8 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           return (
             <div
               key={piece.uid}
-              onPointerDown={(e) => {
-                if (piece.used || isPaused || gameOverState.open || victoryState.open) {
-                  return;
-                }
-                e.preventDefault();
-                boardRectRef.current =
-                  boardRef.current?.getBoundingClientRect() ?? null;
-                soundEngine.playPickup();
-                setSelectedPieceIdx(idx);
-                latestPointerRef.current = { x: e.clientX, y: e.clientY };
-                setDragTarget(
-                  getSnappedCellFromPointer(
-                    idx,
-                    e.clientX,
-                    e.clientY,
-                    e.pointerType
-                  )
-                );
-                setDrag({
-                  pieceIndex: idx,
-                  pointerId: e.pointerId,
-                  pointerType: e.pointerType,
-                  startX: e.clientX,
-                  startY: e.clientY,
-                });
-              }}
-              className={`w-full h-[70px] sm:h-[78px] rounded-xl flex items-center justify-center touch-none cursor-grab active:cursor-grabbing transition-transform ${
+              onPointerDown={(e) => startPieceDrag(idx, e)}
+              className={`w-full h-[70px] sm:h-[78px] rounded-xl flex items-center justify-center touch-none cursor-grab active:cursor-grabbing ${
                 piece.used
                   ? 'opacity-0 pointer-events-none'
                   : isBeingDragged
@@ -921,26 +1045,26 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         </button>
       </footer>
 
-      {/* GPU-accelerated Floating Dragged Piece */}
-      {drag && !session.tray[drag.pieceIndex]?.used && (
-        <div
-          ref={dragOverlayRef}
-          className="pointer-events-none fixed left-0 top-0 z-50 bm-drag-overlay"
-          style={{
-            transform: `translate3d(${drag.startX}px, ${
-              drag.pointerType === 'touch' ? drag.startY - 68 : drag.startY
-            }px, 0) translate(-50%, -50%) scale(1.06)`,
-          }}
-        >
+      {/* Persistent GPU-accelerated Floating Dragged Piece (transform is managed purely imperatively) */}
+      <div
+        ref={dragOverlayRef}
+        className="pointer-events-none fixed left-0 top-0 z-50 bm-drag-overlay"
+        style={{
+          visibility:
+            drag && !session.tray[drag.pieceIndex]?.used ? 'visible' : 'hidden',
+        }}
+        aria-hidden="true"
+      >
+        {drag && !session.tray[drag.pieceIndex]?.used && (
           <PiecePreview
             shape={session.tray[drag.pieceIndex].shape}
             color={session.tray[drag.pieceIndex].color}
             blockThemeId={save.settings.activeBlockThemeId}
-            cellSize={30}
-            gap={3}
+            cellSize={drag.cellSize}
+            gap={drag.gap}
           />
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Modals */}
       <PauseModal
@@ -987,6 +1111,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         language={lang}
         onRetry={() => {
           soundEngine.playClick();
+          setGameOverState((prev) => ({ ...prev, open: false }));
           onRestartSession();
         }}
         onHome={() => {
@@ -1018,10 +1143,12 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         language={lang}
         onNextLevel={() => {
           soundEngine.playClick();
+          setVictoryState((prev) => ({ ...prev, open: false }));
           if (session.levelId) onNextLevel(session.levelId + 1);
         }}
         onReplay={() => {
           soundEngine.playClick();
+          setVictoryState((prev) => ({ ...prev, open: false }));
           onRestartSession();
         }}
         onHome={() => {

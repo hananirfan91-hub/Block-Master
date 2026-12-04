@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { BlockColorId, BlockShape } from '../../types/game';
 import { getBlockPalette } from '../../game/themes/themesCatalog';
 
@@ -11,7 +11,7 @@ interface PiecePreviewProps {
   dimmed?: boolean;
 }
 
-export const PiecePreview: React.FC<PiecePreviewProps> = ({
+export const PiecePreview: React.FC<PiecePreviewProps> = React.memo(({
   shape,
   color,
   blockThemeId,
@@ -19,7 +19,7 @@ export const PiecePreview: React.FC<PiecePreviewProps> = ({
   gap = 2,
   dimmed = false,
 }) => {
-  const palette = getBlockPalette(blockThemeId);
+  const palette = useMemo(() => getBlockPalette(blockThemeId), [blockThemeId]);
   const tone = palette[color];
   const rows = shape.matrix.length;
   const cols = shape.matrix[0].length;
@@ -57,4 +57,4 @@ export const PiecePreview: React.FC<PiecePreviewProps> = ({
       )}
     </div>
   );
-};
+});

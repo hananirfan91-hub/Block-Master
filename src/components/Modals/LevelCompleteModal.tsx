@@ -17,6 +17,17 @@ interface LevelCompleteModalProps {
   onHome: () => void;
 }
 
+const CELEBRATION_ELEMENTS = [
+  { top: '12%', left: '10%', size: 'w-2.5 h-2.5 rounded-sm bg-amber-300', delay: '0s' },
+  { top: '18%', right: '11%', size: 'w-2 h-2 rounded-full bg-cyan-300', delay: '-0.8s' },
+  { top: '34%', left: '6%', size: 'w-2 h-2 rounded-full bg-emerald-300', delay: '-1.5s' },
+  { top: '42%', right: '7%', size: 'w-2.5 h-2.5 rounded-sm bg-purple-400', delay: '-2.1s' },
+  { bottom: '28%', left: '9%', size: 'w-2 h-2 rounded-sm bg-pink-400', delay: '-1.1s' },
+  { bottom: '22%', right: '10%', size: 'w-2.5 h-2.5 rounded-full bg-amber-400', delay: '-2.6s' },
+  { top: '8%', left: '46%', size: 'w-2 h-2 rounded-full bg-yellow-200', delay: '-0.4s' },
+  { bottom: '12%', left: '52%', size: 'w-2 h-2 rounded-sm bg-sky-300', delay: '-1.8s' },
+];
+
 export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
   open,
   title,
@@ -35,12 +46,31 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-5 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div className="bm-card-panel w-full max-w-[345px] rounded-3xl p-6 flex flex-col items-center text-center">
+      {/* Subtle floating celebration sparkles & mini blocks */}
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
+        <div className="relative w-full max-w-[420px] h-[440px]">
+          {CELEBRATION_ELEMENTS.map((item, idx) => (
+            <span
+              key={idx}
+              className={`absolute ${item.size} opacity-80 shadow-[0_0_8px_rgba(255,255,255,0.45)] animate-bm-celebrate`}
+              style={{
+                top: item.top,
+                bottom: item.bottom,
+                left: item.left,
+                right: item.right,
+                animationDelay: item.delay,
+              }}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="relative bm-card-panel w-full max-w-[345px] rounded-3xl p-6 flex flex-col items-center text-center">
         {/* 3 Stars Row */}
         <div className="flex items-end justify-center gap-3 mb-3">
           {[1, 2, 3].map((idx) => {
@@ -49,11 +79,12 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
             return (
               <Star
                 key={idx}
-                className={`${middle ? 'w-12 h-12 -translate-y-1.5' : 'w-9 h-9'} transition-transform ${
+                className={`${middle ? 'w-12 h-12 -translate-y-1.5' : 'w-9 h-9'} ${
                   active
-                    ? 'text-amber-400 fill-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.6)]'
+                    ? 'text-amber-400 fill-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.6)] animate-bm-star-pop'
                     : 'text-indigo-800 fill-indigo-950'
                 }`}
+                style={active ? { animationDelay: `${(idx - 1) * 110}ms` } : undefined}
               />
             );
           })}
@@ -80,7 +111,7 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
           <div>
             <div className="text-[11px] text-indigo-200/70">XP</div>
             <div className="font-display font-bold text-base text-cyan-300 tabular-nums flex items-center justify-center gap-1">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5 animate-bm-twinkle" />
               +{xpEarned}
             </div>
           </div>

@@ -9,6 +9,7 @@ const BGM_SRC = '/assets/aistudio/monume-retro-arcade-game-music-629809_849f67e9
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private soundEnabled = true;
   private musicEnabled = true;
   private bgmAudio: HTMLAudioElement | null = null;
@@ -36,7 +37,21 @@ class SoundEngine {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    if (this.ctx && !this.noiseBuffer) {
+      this.noiseBuffer = this.createNoiseBuffer(this.ctx);
+    }
     return this.ctx;
+  }
+
+  private createNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    const durationSec = 0.25;
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
   }
 
   private getBgmAudio(): HTMLAudioElement | null {
@@ -132,7 +147,8 @@ class SoundEngine {
     type: OscillatorType = 'sine',
     volume = 0.14,
     delay = 0,
-    endFreq?: number
+    endFreq?: number,
+    attack = 0.008
   ): void {
     if (!this.soundEnabled) return;
     const ctx = this.getContext();
@@ -152,7 +168,7 @@ class SoundEngine {
       }
 
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(volume, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(volume, now + Math.min(attack, duration * 0.4));
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
       osc.connect(gain);
@@ -164,66 +180,92 @@ class SoundEngine {
     }
   }
 
-  private playBlockBurst(duration = 0.04, volume = 0.06, centerHz = 1100): void {
+  private playNoiseBurst(
+    duration = 0.04,
+    volume = 0.06,
+    startHz = 1200,
+    endHz = startHz,
+    q = 1.4,
+    delay = 0
+  ): void {
     if (!this.soundEnabled) return;
     const ctx = this.getContext();
-    if (!ctx) return;
+    if (!ctx || !this.noiseBuffer) return;
 
     try {
-      const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
-      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < sampleCount; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.35));
-      }
-
+      const now = ctx.currentTime + delay;
       const source = ctx.createBufferSource();
-      source.buffer = buffer;
+      source.buffer = this.noiseBuffer;
 
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(centerHz, ctx.currentTime);
-      filter.Q.setValueAtTime(1.4, ctx.currentTime);
+      filter.frequency.setValueAtTime(startHz, now);
+      if (endHz !== startHz) {
+        filter.frequency.exponentialRampToValueAtTime(Math.max(80, endHz), now + duration);
+      }
+      filter.Q.setValueAtTime(q, now);
 
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(volume, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
       source.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
-      source.start();
+      source.start(now);
+      source.stop(now + duration + 0.01);
     } catch {
       // Ignore audio errors
     }
   }
 
   playClick(): void {
-    this.playTone(620, 0.05, 'triangle', 0.08, 0, 480);
+    if (!this.soundEnabled) return;
+    this.playTone(620, 0.045, 'triangle', 0.075, 0, 480, 0.004);
   }
 
   playPickup(): void {
-    // Crisp upward pop when lifting a block piece
-    this.playTone(340, 0.055, 'sine', 0.11, 0, 560);
-    this.playTone(680, 0.04, 'triangle', 0.06, 0.015, 820);
+    if (!this.soundEnabled) return;
+    // Ultra-crisp subtle lift pop when grabbing a piece
+    this.playTone(360, 0.04, 'sine', 0.075, 0, 560, 0.003);
+    this.playTone(720, 0.03, 'triangle', 0.04, 0.008, 860, 0.003);
   }
 
   playPlace(): void {
-    // Tactile block snap: punchy low thud + crystalline overtone + subtle tap transient
-    this.playBlockBurst(0.038, 0.075, 1300);
-    this.playTone(210, 0.09, 'triangle', 0.18, 0, 105);
-    this.playTone(540, 0.065, 'sine', 0.1, 0.012, 420);
+    if (!this.soundEnabled) return;
+    // Clean, subtle wooden block knock with slight organic pitch variance
+    const pitch = 0.96 + Math.random() * 0.08;
+    this.playNoiseBurst(0.022, 0.05, 1450 * pitch, 900 * pitch, 2.2);
+    this.playTone(245 * pitch, 0.068, 'triangle', 0.13, 0, 118 * pitch, 0.003);
+    this.playTone(490 * pitch, 0.038, 'sine', 0.045, 0.002, 360 * pitch, 0.003);
   }
 
   playInvalid(): void {
+    if (!this.soundEnabled) return;
     // Muted low double knock when placement fails
-    this.playTone(175, 0.095, 'triangle', 0.1, 0, 130);
-    this.playTone(140, 0.11, 'sawtooth', 0.055, 0.055, 105);
+    this.playTone(175, 0.09, 'triangle', 0.09, 0, 130);
+    this.playTone(140, 0.1, 'sawtooth', 0.045, 0.055, 105);
   }
 
   playClear(lines: number): void {
-    // Punchy block placement + shimmering ascending line-clear chime
-    this.playPlace();
+    if (!this.soundEnabled || lines <= 0) return;
+
+    // 1. Noticeably louder & punchier line-smash transient synchronized with line flash
+    const intensity = Math.min(4, Math.max(1, lines));
+    const impactBoost = 1 + (intensity - 1) * 0.1;
+
+    this.playTone(165, 0.18, 'sine', Math.min(0.36, 0.28 * impactBoost), 0, 46, 0.004);
+    this.playTone(330, 0.11, 'triangle', Math.min(0.24, 0.19 * impactBoost), 0, 105, 0.004);
+    this.playNoiseBurst(
+      0.14,
+      Math.min(0.26, 0.2 * impactBoost),
+      1950,
+      420,
+      0.95,
+      0
+    );
+
+    // 2. Smooth ascending resonant chime / combo cascade scaled by cleared lines
     const base = 523.25; // C5
     const ratios =
       lines >= 4
@@ -235,17 +277,32 @@ class SoundEngine {
         : [1, 1.5];
 
     ratios.forEach((mult, idx) => {
+      const noteDelay = 0.025 + idx * 0.042;
       this.playTone(
         base * mult,
-        0.22,
+        0.26,
         idx % 2 === 0 ? 'triangle' : 'sine',
-        0.15,
-        0.02 + idx * 0.05
+        0.18,
+        noteDelay,
+        undefined,
+        0.006
       );
+      if (lines >= 2) {
+        this.playTone(
+          base * mult * 0.5,
+          0.22,
+          'sine',
+          0.08,
+          noteDelay,
+          undefined,
+          0.008
+        );
+      }
     });
   }
 
   playWin(): void {
+    if (!this.soundEnabled) return;
     const chord = [523.25, 659.25, 783.99, 1046.5];
     chord.forEach((f, idx) => {
       this.playTone(f, 0.3, 'triangle', 0.14, idx * 0.075);
@@ -253,6 +310,7 @@ class SoundEngine {
   }
 
   playGameOver(): void {
+    if (!this.soundEnabled) return;
     const notes = [392.0, 349.23, 311.13, 261.63];
     notes.forEach((f, idx) => {
       this.playTone(f, 0.24, 'sine', 0.12, idx * 0.095);

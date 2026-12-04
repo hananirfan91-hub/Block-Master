@@ -146,22 +146,95 @@
     0 12px 32px rgba(4, 6, 28, 0.65);
 }
 
-/* Line clear beam & cell pop animations */
+/* Fast, punchy GPU-composited line smash & shatter animations */
 @keyframes bm-clear-flash {
   0% {
-    transform: scale(1);
-    filter: brightness(1.8);
+    transform: scale3d(1.06, 1.06, 1);
     opacity: 1;
   }
-  50% {
-    transform: scale(1.12);
-    filter: brightness(2.2);
-    opacity: 0.9;
+  26% {
+    transform: scale3d(1.15, 1.15, 1);
+    opacity: 1;
   }
   100% {
-    transform: scale(0.25);
-    filter: brightness(1);
+    transform: scale3d(0.12, 0.12, 1) rotate(14deg);
     opacity: 0;
+  }
+}
+
+@keyframes bm-smash-flash-overlay {
+  0% {
+    opacity: 0.9;
+  }
+  45% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes bm-shard-a {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(-11px, -13px, 0) rotate(-35deg) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes bm-shard-b {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(12px, 10px, 0) rotate(35deg) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes bm-beam-row {
+  0% {
+    transform: scale3d(0.4, 1.35, 1);
+    opacity: 0.95;
+  }
+  35% {
+    transform: scale3d(1.02, 1.1, 1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale3d(1.06, 0.15, 1);
+    opacity: 0;
+  }
+}
+
+@keyframes bm-beam-col {
+  0% {
+    transform: scale3d(1.35, 0.4, 1);
+    opacity: 0.95;
+  }
+  35% {
+    transform: scale3d(1.1, 1.02, 1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale3d(0.15, 1.06, 1);
+    opacity: 0;
+  }
+}
+
+@keyframes bm-board-smash {
+  0% {
+    transform: scale3d(1, 1, 1);
+  }
+  35% {
+    transform: scale3d(1.014, 1.014, 1);
+  }
+  100% {
+    transform: scale3d(1, 1, 1);
   }
 }
 
@@ -203,23 +276,108 @@
   }
 }
 
+@keyframes bm-float-drift-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-8deg);
+  }
+  50% {
+    transform: translate3d(14px, -18px, 0) rotate(6deg);
+  }
+}
+
+@keyframes bm-float-drift-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(10deg);
+  }
+  50% {
+    transform: translate3d(-16px, 16px, 0) rotate(-6deg);
+  }
+}
+
+@keyframes bm-twinkle {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes bm-celebrate-float {
+  0%, 100% {
+    transform: translate3d(0, 4px, 0) rotate(0deg) scale(0.95);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(6px, -14px, 0) rotate(18deg) scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes bm-star-pop {
+  0% {
+    transform: scale(0.4) translateY(10px);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.14) translateY(-2px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
 .bm-drag-overlay {
   will-change: transform;
 }
 
 .animate-clear-flash {
   will-change: transform, opacity;
-  animation: bm-clear-flash 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: bm-clear-flash 205ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+.animate-smash-overlay {
+  will-change: opacity;
+  animation: bm-smash-flash-overlay 190ms ease-out forwards;
+}
+
+.animate-bm-shard-a {
+  will-change: transform, opacity;
+  animation: bm-shard-a 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-bm-shard-b {
+  will-change: transform, opacity;
+  animation: bm-shard-b 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-bm-beam-row {
+  will-change: transform, opacity;
+  animation: bm-beam-row 205ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-bm-beam-col {
+  will-change: transform, opacity;
+  animation: bm-beam-col 205ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-bm-board-smash {
+  will-change: transform;
+  animation: bm-board-smash 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-place-pop {
   will-change: transform;
-  animation: bm-place-pop 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: bm-place-pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .animate-float-score {
   will-change: transform, opacity;
-  animation: bm-float-score 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: bm-float-score 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-hint-pulse {
@@ -227,11 +385,47 @@
   animation: bm-hint-pulse 1.1s ease-in-out infinite;
 }
 
+.animate-bm-drift-a {
+  will-change: transform;
+  animation: bm-float-drift-a 11s ease-in-out infinite;
+}
+
+.animate-bm-drift-b {
+  will-change: transform;
+  animation: bm-float-drift-b 14s ease-in-out infinite;
+}
+
+.animate-bm-twinkle {
+  will-change: transform, opacity;
+  animation: bm-twinkle 3.4s ease-in-out infinite;
+}
+
+.animate-bm-celebrate {
+  will-change: transform, opacity;
+  animation: bm-celebrate-float 3.2s ease-in-out infinite;
+}
+
+.animate-bm-star-pop {
+  will-change: transform, opacity;
+  animation: bm-star-pop 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-clear-flash,
+  .animate-smash-overlay,
+  .animate-bm-shard-a,
+  .animate-bm-shard-b,
+  .animate-bm-beam-row,
+  .animate-bm-beam-col,
+  .animate-bm-board-smash,
   .animate-place-pop,
   .animate-float-score,
-  .animate-hint-pulse {
+  .animate-hint-pulse,
+  .animate-bm-drift-a,
+  .animate-bm-drift-b,
+  .animate-bm-twinkle,
+  .animate-bm-celebrate,
+  .animate-bm-star-pop {
     animation: none !important;
   }
 }
