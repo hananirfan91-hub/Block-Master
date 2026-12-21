@@ -49,7 +49,7 @@ export const HowToPlayScreen: React.FC<HowToPlayScreenProps> = ({
             />
           </div>
           <p className="text-sm font-semibold text-indigo-100 leading-snug">
-            Drag and drop any of the three blocks onto empty spaces on the 10×10 board.
+            Drag and drop any of the three blocks onto empty spaces on the 8×8 board with live snap previews.
           </p>
         </div>
 

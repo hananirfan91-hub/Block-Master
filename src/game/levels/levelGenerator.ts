@@ -79,6 +79,7 @@ function generatePrefilledLayout(
     return [];
   }
 
+  const last = BOARD_SIZE - 1; // 7 on 8x8
   const cells: Array<{ r: number; c: number; color: BlockColorId }> = [];
   const occupied = new Set<string>();
   const rowCounts = new Array<number>(BOARD_SIZE).fill(0);
@@ -88,7 +89,8 @@ function generatePrefilledLayout(
     if (r < 0 || r >= BOARD_SIZE || c < 0 || c >= BOARD_SIZE) return;
     const key = `${r},${c}`;
     if (occupied.has(key)) return;
-    if (rowCounts[r] >= 8 || colCounts[c] >= 8) return;
+    // Never fill a row or column past BOARD_SIZE - 2 (leaves at least 2 open cells per line)
+    if (rowCounts[r] >= BOARD_SIZE - 2 || colCounts[c] >= BOARD_SIZE - 2) return;
     occupied.add(key);
     rowCounts[r]++;
     colCounts[c]++;
@@ -97,8 +99,8 @@ function generatePrefilledLayout(
 
   // Levels 6-10: almost-full row with a 3-cell gap so beginners immediately learn line clearing
   if (chapter === 1 && levelInChapter <= 10) {
-    const row = 4 + (levelInChapter % 2);
-    const gapStart = 3 + (levelInChapter % 3);
+    const row = 3 + (levelInChapter % 2);
+    const gapStart = 2 + (levelInChapter % 3);
     const color = BLOCK_COLORS[levelInChapter % BLOCK_COLORS.length];
     for (let c = 0; c < BOARD_SIZE; c++) {
       if (c < gapStart || c >= gapStart + 3) {
@@ -112,10 +114,10 @@ function generatePrefilledLayout(
   const c2 = rng.pick(BLOCK_COLORS);
   const c3 = rng.pick(BLOCK_COLORS);
 
-  // Combo levels get an intentional intersecting row + column setup leaving a crisp L-shaped 2x2 corner pocket
+  // Combo levels get an intentional intersecting row + column setup leaving a crisp 2x2 corner pocket
   if (objectiveType === 'COMBO') {
-    const targetRow = 2 + (levelId % 6);
-    const targetCol = 2 + ((levelId * 3) % 6);
+    const targetRow = 1 + (levelId % 5); // 1..5
+    const targetCol = 1 + ((levelId * 3) % 5); // 1..5
     for (let c = 0; c < BOARD_SIZE; c++) {
       if (c !== targetCol && c !== targetCol + 1) {
         tryAdd(targetRow, c, c1);
@@ -133,69 +135,71 @@ function generatePrefilledLayout(
   const variant = rng.int(0, 3);
 
   if (patternType === 0) {
-    // Clean twin corner anchors (leaves huge central 6x6 play area)
-    const arm = chapter <= 5 ? 2 : 3;
+    // Clean twin corner anchors (leaves wide central 4x4+ play area on 8x8)
+    const arm = chapter <= 12 ? 2 : 3;
     for (let i = 0; i < arm; i++) {
       tryAdd(0, i, c1);
       tryAdd(i, 0, c1);
-      tryAdd(9, 9 - i, c2);
-      tryAdd(9 - i, 9, c2);
+      tryAdd(last, last - i, c2);
+      tryAdd(last - i, last, c2);
     }
-    if (variant > 0) {
-      tryAdd(0, 9 - variant, c3);
-      tryAdd(9, variant, c3);
+    if (variant > 0 && arm === 2) {
+      tryAdd(0, last - variant, c3);
+      tryAdd(last, variant, c3);
     }
   } else if (patternType === 1) {
-    // Compact central 2x2 or cross cluster (leaves all 4 quadrants open)
-    const cr = 4 + (variant % 2);
-    const cc = 4 + ((variant >> 1) % 2);
+    // Compact central cluster (leaves all 4 quadrants open for 3x3 & 2x3 pieces)
+    const cr = 3 + (variant % 2);
+    const cc = 3 + ((variant >> 1) % 2);
     tryAdd(cr, cc, c1);
     tryAdd(cr - 1, cc, c2);
     tryAdd(cr + 1, cc, c2);
     tryAdd(cr, cc - 1, c3);
-    tryAdd(cr, cc + 1, c3);
+    if (chapter >= 5) {
+      tryAdd(cr, cc + 1, c3);
+    }
   } else if (patternType === 2) {
-    // Twin horizontal guide rows with 4-cell aligned gaps
-    const r1 = 2 + (variant % 2);
-    const r2 = 7 - (variant % 2);
-    const gapStart = 3 + (levelId % 3);
+    // Twin horizontal guide rows with 3-cell aligned gaps on 8x8
+    const r1 = 1 + (variant % 2);
+    const r2 = last - 1 - (variant % 2);
+    const gapStart = 2 + (levelId % 3); // 2..4 -> gap ends at 5..7
     for (let c = 0; c < BOARD_SIZE; c++) {
-      if (c < gapStart || c >= gapStart + 4) {
+      if (c < gapStart || c >= gapStart + 3) {
         tryAdd(r1, c, c1);
       }
-      if (chapter >= 3 && (c < gapStart - 1 || c >= gapStart + 4)) {
+      if (chapter >= 3 && (c < Math.max(0, gapStart - 1) || c >= gapStart + 3)) {
         tryAdd(r2, c, c2);
       }
     }
   } else if (patternType === 3) {
-    // Twin vertical guide columns with 4-cell open corridor
-    const col1 = 2 + (variant % 2);
-    const col2 = 7 - (variant % 2);
-    const gapStart = 3 + (levelId % 3);
+    // Twin vertical guide columns with 3-cell open corridor on 8x8
+    const col1 = 1 + (variant % 2);
+    const col2 = last - 1 - (variant % 2);
+    const gapStart = 2 + (levelId % 3);
     for (let r = 0; r < BOARD_SIZE; r++) {
-      if (r < gapStart || r >= gapStart + 4) {
+      if (r < gapStart || r >= gapStart + 3) {
         tryAdd(r, col1, c1);
       }
-      if (chapter >= 4 && (r < gapStart || r >= gapStart + 5)) {
+      if (chapter >= 4 && (r < gapStart || r >= gapStart + 4)) {
         tryAdd(r, col2, c2);
       }
     }
   } else if (patternType === 4) {
-    // Border frame brackets (top-right and bottom-left)
-    const len = Math.min(4, 2 + Math.floor(chapter / 20));
+    // Border frame brackets (top-right and bottom-left) scaled cleanly to 8x8
+    const len = Math.min(3, 2 + Math.floor(chapter / 25));
     for (let i = 0; i < len; i++) {
-      tryAdd(0, 9 - i, c1);
-      tryAdd(i, 9, c1);
-      tryAdd(9, i, c2);
-      tryAdd(9 - i, 0, c2);
+      tryAdd(0, last - i, c1);
+      tryAdd(i, last, c1);
+      tryAdd(last, i, c2);
+      tryAdd(last - i, 0, c2);
     }
   } else {
-    // Compact 2x2 blocks placed symmetrically near edges
-    const offset = 1 + (variant % 2);
+    // Compact 2x2 anchor blocks placed symmetrically near opposite corners
+    const offset = variant % 2; // 0 or 1 so central 4x4 stays clear
     for (let dr = 0; dr < 2; dr++) {
       for (let dc = 0; dc < 2; dc++) {
         tryAdd(offset + dr, offset + dc, c1);
-        tryAdd(9 - offset - dr, 9 - offset - dc, c2);
+        tryAdd(last - offset - dr, last - offset - dc, c2);
       }
     }
   }

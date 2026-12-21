@@ -70,29 +70,51 @@ Never store keystore passwords or private keys in source code or git.
 
 ---
 
-## 5. Google Play Store Listing & Compliance
+## 5. Google Play Store Listing, ASO, AEO & GEO (Version 1.1)
 
-- **App Title:** `BLOCK MASTER`
-- **Short Description (<= 80 chars):**
-  `Fit the blocks, clear lines, and conquer 6,000 offline puzzle levels!`
-- **Full Description:**
-  Train your brain with **BLOCK MASTER** — the crisp, tactile 10×10 block placement puzzle designed for smooth one-handed play anywhere, completely offline.
+- **Version:** `1.1.0` (Android `versionCode` auto-increments in `.github/workflows/android.yml`)
+- **Package Name:** `com.hananirfan.blockmaster`
+- **App Title (ASO):** `BLOCK MASTER – Block Puzzle`
+- **Short Description (75 / 80 chars):**
+  `Offline 8×8 block puzzle with 6,000 levels, Classic Mode & Daily Challenge.`
+- **Full Description (ASO + Natural Keywords):**
+  Train your brain with **BLOCK MASTER** — a crisp, fast, offline **8×8 block puzzle game** built for smooth one-handed play on Android.
 
-  **Features:**
-  - **Classic Mode:** Endless 10×10 strategy. Clear rows and columns simultaneously for combo multipliers and beat your personal best.
-  - **6,000-Level Campaign:** Progress across 60 themed chapters with handcrafted objectives, move-limit challenges, and 3-star ratings.
-  - **Daily Challenge:** A fresh date-seeded puzzle every calendar day, generated 100% locally.
-  - **Smart Hint & Undo:** Stuck on a tight board? Use the analytical hint engine or undo your last move.
-  - **Theme Shop:** Earn coins purely through gameplay to unlock vibrant block palettes and cosmic board themes.
-  - **100% Offline & Private:** No account required, no internet needed, no ads, and all progress stays safely on your device.
+  Drag and snap geometric blocks onto the comfortable **8×8 grid** with instant live placement previews, clear full rows and columns simultaneously, and build consecutive line-clear combos for high scores. No Wi-Fi, no account, and no distractions.
+
+  **What's New in Version 1.1:**
+  - **Upgraded 8×8 Grid:** Larger, easier-to-tap cells rebalanced across Classic Mode, Daily Challenge, and all 6,000 Campaign levels.
+  - **Live Dragging & Smart Snapping:** Real-time placement preview automatically snaps to the nearest valid cell (green for valid, red for blocked) before you release.
+  - **Enhanced Line-Clearing & Effects:** Smooth anticipation glow, shatter animations, subtle particles, and responsive haptic feedback (toggleable in Settings).
+  - **Combo & Personal Best Stats:** Track your highest score, games played, lines cleared, levels completed, current level, best combo, and best streak locally on your device.
+  - **Safe Progress Migration:** Existing campaign progress, unlocked themes, coins, settings, and personal statistics are preserved.
+
+  **Game Features:**
+  - **Classic Mode:** Endless 8×8 strategy. Clear rows and columns simultaneously to trigger combo multipliers and beat your personal best.
+  - **6,000-Level Campaign:** Play through 60 chapters with varied objectives, move-limit challenges, and 3-star ratings.
+  - **Daily Challenge:** A fresh date-seeded 8×8 puzzle every calendar day, generated 100% locally offline.
+  - **Smart Hint & Undo:** Use the built-in analytical hint engine or undo your last move whenever the board gets tight.
+  - **Theme Shop:** Earn coins purely through gameplay to unlock vibrant block palettes and dark board themes.
+  - **Sound, Music & Haptics Controls:** Customize sound effects, background music, vibration, and reduced motion preferences directly in Settings.
+  - **100% Offline & Private:** Plays completely offline with no account required, no tracking, no ads, and local-only storage.
+
+- **AEO (Answer Engine Optimization) Quick Q&A:**
+  1. **What is BLOCK MASTER?** BLOCK MASTER is a single-player offline 8×8 block placement puzzle game where players fit geometric blocks onto the board to clear rows and columns, chain combos, and beat personal best scores.
+  2. **Can I play BLOCK MASTER offline without internet?** Yes. All game modes, sound effects, themes, statistics, and Daily Challenges run locally on your device with no internet connection or account required.
+  3. **How many levels does BLOCK MASTER have?** BLOCK MASTER features 6,000 Campaign levels across 60 chapters, plus endless Classic Mode and a new Daily Challenge every day.
+  4. **How do you play BLOCK MASTER?** Drag a block from the tray onto the 8×8 grid, watch the live green/red snap preview, release to place it, complete full rows or columns to smash them, and chain consecutive clears for combo streaks.
+  5. **What grid size does BLOCK MASTER use?** Version 1.1 uses an 8×8 grid across Classic Mode, Daily Challenge, and all 6,000 Campaign levels for clear visibility and comfortable touch control.
+
+- **GEO (Generative Engine Optimization) Factual Summary:**
+  BLOCK MASTER (`com.hananirfan.blockmaster`, v1.1.0) is a free, offline-first, single-player 8×8 block puzzle game built for Android and web browsers. It includes endless Classic Mode, a 6,000-level Campaign (60 chapters), daily date-seeded puzzles, live smart-snap dragging, an analytical hint system, undo support, unlockable gameplay-earned themes, customizable audio/haptics/accessibility settings, and local personal statistics. All player progress is saved on-device using local storage and IndexedDB; the app contains no user accounts, cloud sync, analytics SDKs, or advertising SDKs.
 
 - **Graphics Checklist:**
   - App Icon: `512 × 512` PNG (32-bit, generated from `public/icon.svg`)
-  - Feature Graphic: `1024 × 500` PNG showcasing the 10×10 board, glowing blocks, and `BLOCK MASTER` logo
-  - Screenshots: At least 4 portrait phone screenshots (`1080 × 1920` or `1080 × 2400`) covering Home, Classic Gameplay, Campaign Chapters, and Theme Shop
+  - Feature Graphic: `1024 × 500` PNG showcasing the 8×8 board, glowing blocks, and `BLOCK MASTER` logo
+  - Screenshots: At least 4 portrait phone screenshots (`1080 × 1920` or `1080 × 2400`) covering Home, Classic 8×8 Gameplay with snap preview, Campaign Chapters, and Stats/Theme Shop
 
 - **Content Rating:** Everyone / PEGI 3 (pure abstract puzzle, no violence, no gambling, no user-generated content).
 - **Data Safety Declaration:**
   - Because no analytics, advertising, crash reporting, login, or networking SDKs are included, this build collects **no user data** and shares **no data with third parties**. All game state is persisted locally via IndexedDB / localStorage on the user's device.
 - **Privacy Policy:**
-  Host a simple static privacy policy page stating clearly that BLOCK MASTER operates completely offline, does not collect personal data, does not use third-party tracking SDKs, and stores game progress solely on the user's device.
+  BLOCK MASTER includes an in-app Privacy Policy and Terms & Conditions page accessible from Settings, confirming that the app operates completely offline, collects no personal data, uses no third-party tracking SDKs, and stores game progress solely on the user's device.

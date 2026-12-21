@@ -1,5 +1,5 @@
 import { BlockColorId, BlockShape, BoardGrid, PieceInstance } from '../../types/game';
-import { canPlacePiece } from '../board/boardLogic';
+import { BOARD_SIZE, canPlacePiece } from '../board/boardLogic';
 
 export const BLOCK_COLORS: BlockColorId[] = [
   'cyan',
@@ -47,22 +47,22 @@ export const BLOCK_SHAPES: BlockShape[] = [
   def('line_2_v', 'Domino V', [[1], [1]], 10, 'basic'),
 
   // Three-cell horizontal & vertical
-  def('line_3_h', 'Bar 3 H', [[1, 1, 1]], 10, 'basic'),
-  def('line_3_v', 'Bar 3 V', [[1], [1], [1]], 10, 'basic'),
+  def('line_3_h', 'Bar 3 H', [[1, 1, 1]], 11, 'basic'),
+  def('line_3_v', 'Bar 3 V', [[1], [1], [1]], 11, 'basic'),
 
   // Four-cell horizontal & vertical
   def('line_4_h', 'Bar 4 H', [[1, 1, 1, 1]], 7, 'standard'),
   def('line_4_v', 'Bar 4 V', [[1], [1], [1], [1]], 7, 'standard'),
 
   // Five-cell horizontal & vertical
-  def('line_5_h', 'Bar 5 H', [[1, 1, 1, 1, 1]], 4, 'advanced'),
-  def('line_5_v', 'Bar 5 V', [[1], [1], [1], [1], [1]], 4, 'advanced'),
+  def('line_5_h', 'Bar 5 H', [[1, 1, 1, 1, 1]], 3, 'advanced'),
+  def('line_5_v', 'Bar 5 V', [[1], [1], [1], [1], [1]], 3, 'advanced'),
 
   // Squares
   def('sq_2', 'Square 2x2', [
     [1, 1],
     [1, 1],
-  ], 11, 'basic'),
+  ], 13, 'basic'),
   def('sq_3', 'Big Square 3x3', [
     [1, 1, 1],
     [1, 1, 1],
@@ -189,16 +189,28 @@ export const BLOCK_SHAPES: BlockShape[] = [
     [0, 1],
   ], 5, 'standard'),
 
-  // Balanced geometric 2x3 / 3x2 rectangles
+  // Medium geometric 2x3 / 3x2 rectangles (balanced standard shapes)
   def('rect_2x3', 'Block 2x3', [
     [1, 1, 1],
     [1, 1, 1],
-  ], 3, 'advanced'),
+  ], 6, 'standard'),
   def('rect_3x2', 'Block 3x2', [
     [1, 1],
     [1, 1],
     [1, 1],
-  ], 3, 'advanced'),
+  ], 6, 'standard'),
+
+  // Larger 2x4 / 4x2 rectangles (advanced tier)
+  def('rect_2x4', 'Block 2x4', [
+    [1, 1, 1, 1],
+    [1, 1, 1, 1],
+  ], 2, 'advanced'),
+  def('rect_4x2', 'Block 4x2', [
+    [1, 1],
+    [1, 1],
+    [1, 1],
+    [1, 1],
+  ], 2, 'advanced'),
 ];
 
 /**
@@ -213,8 +225,10 @@ export function nextRand(state: number): [number, number] {
 }
 
 function shapeFitsAnywhere(board: BoardGrid, shape: BlockShape): boolean {
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 10; c++) {
+  const maxR = BOARD_SIZE - shape.matrix.length;
+  const maxC = BOARD_SIZE - shape.matrix[0].length;
+  for (let r = 0; r <= maxR; r++) {
+    for (let c = 0; c <= maxC; c++) {
       if (canPlacePiece(board, shape, r, c)) return true;
     }
   }
@@ -259,57 +273,61 @@ export function generateBalancedTray(
     return BLOCK_COLORS[Math.floor(r * BLOCK_COLORS.length) % BLOCK_COLORS.length];
   };
 
-  // Count board occupancy so crowded boards receive fairer medium/small pieces
+  // Count board occupancy so crowded 8x8 boards receive fairer medium/small pieces
   let filledCells = 0;
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 10; c++) {
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
       if (board[r][c].filled) filledCells++;
     }
   }
 
   const nonAdvancedPool = pool.filter((s) => s.tier !== 'advanced');
-  const firstPool = filledCells >= 36 && nonAdvancedPool.length > 0 ? nonAdvancedPool : pool;
+  const compactPool = pool.filter((s) => s.cellCount <= 4);
+  const firstPool =
+    filledCells >= 34 && compactPool.length > 0
+      ? compactPool
+      : filledCells >= 24 && nonAdvancedPool.length > 0
+      ? nonAdvancedPool
+      : pool;
 
   const shapes: BlockShape[] = [];
   let advancedCount = 0;
   for (let i = 0; i < 3; i++) {
-    const candidatePool =
+    let candidatePool =
       advancedCount >= 1 && nonAdvancedPool.length > 0 ? nonAdvancedPool : firstPool;
+    // Encourage variety across the 3-piece tray
+    const distinctPool = candidatePool.filter(
+      (s) => !shapes.some((existing) => existing.id === s.id)
+    );
+    if (distinctPool.length > 0) candidatePool = distinctPool;
     const picked = pickWeightedShape(candidatePool);
     if (picked.tier === 'advanced') advancedCount++;
     shapes.push(picked);
   }
 
-  // Prevent identical 3-of-a-kind awkward deals
-  if (shapes[0].id === shapes[1].id && shapes[1].id === shapes[2].id && nonAdvancedPool.length > 1) {
-    shapes[2] = pickWeightedShape(nonAdvancedPool);
-  }
-
-  // Fair play safeguard:
-  // On open boards (< 38 filled cells), replace any unplaceable piece with a fitting one;
-  // on fuller boards, ensure at least 1 piece in the tray fits if any pool piece fits.
-  if (filledCells < 38) {
-    const fittingPool = pool.filter((s) => shapeFitsAnywhere(board, s));
-    if (fittingPool.length > 0) {
+  // Fair play safeguard on 8x8 (64 cells):
+  // On open boards (< 28 filled cells), replace any unplaceable piece with a fitting one;
+  // on fuller boards, ensure at least 1 piece fits (preferring manageable pieces when crowded).
+  const fittingPool = pool.filter((s) => shapeFitsAnywhere(board, s));
+  if (fittingPool.length > 0) {
+    if (filledCells < 28) {
       for (let i = 0; i < shapes.length; i++) {
         if (!shapeFitsAnywhere(board, shapes[i])) {
           const [r, ns] = nextRand(state);
           state = ns;
-          shapes[i] = fittingPool[Math.floor(r * fittingPool.length) % fittingPool.length];
+          const distinctFit = fittingPool.filter(
+            (s) => !shapes.some((existing, j) => j !== i && existing.id === s.id)
+          );
+          const source = distinctFit.length > 0 ? distinctFit : fittingPool;
+          shapes[i] = source[Math.floor(r * source.length) % source.length];
         }
       }
-    }
-  } else {
-    const anyFits = shapes.some((s) => shapeFitsAnywhere(board, s));
-    if (!anyFits) {
-      const fittingPool = pool.filter((s) => shapeFitsAnywhere(board, s));
-      if (fittingPool.length > 0) {
-        const [r, ns] = nextRand(state);
-        state = ns;
-        const preferred = fittingPool.filter((s) => s.cellCount >= 2);
-        const source = preferred.length > 0 ? preferred : fittingPool;
-        shapes[0] = source[Math.floor(r * source.length) % source.length];
-      }
+    } else if (!shapes.some((s) => shapeFitsAnywhere(board, s))) {
+      const [r, ns] = nextRand(state);
+      state = ns;
+      const manageable = fittingPool.filter((s) => s.cellCount >= 2 && s.cellCount <= 4);
+      const source = manageable.length > 0 ? manageable : fittingPool;
+      shapes[0] = source[Math.floor(r * source.length) % source.length];
     }
   }
 

@@ -332,6 +332,7 @@ export default function App() {
       linesCleared: number;
       combosAchieved: number;
       highestComboLines: number;
+      bestStreak: number;
       playtimeSeconds: number;
       coinsEarned: number;
       xpEarned: number;
@@ -401,6 +402,10 @@ export default function App() {
             highestComboLines: Math.max(
               prev.stats.highestComboLines,
               payload.highestComboLines
+            ),
+            bestStreak: Math.max(
+              prev.stats.bestStreak ?? 0,
+              payload.bestStreak
             ),
             dailyChallengesCompleted: nextDailyCount,
           },
@@ -581,7 +586,7 @@ export default function App() {
                 }`}
               >
                 <Award className="w-4 h-4 text-amber-300" />
-                <span>Achievements</span>
+                <span>Stats &amp; Badges</span>
               </button>
 
               <button

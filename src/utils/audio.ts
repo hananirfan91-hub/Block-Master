@@ -15,6 +15,8 @@ class SoundEngine {
   private bgmAudio: HTMLAudioElement | null = null;
   private unlockBound = false;
   private visibilityBound = false;
+  private lastPlaceMs = 0;
+  private lastClearMs = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -130,6 +132,13 @@ class SoundEngine {
 
   setSoundEnabled(enabled: boolean): void {
     this.soundEnabled = enabled;
+    if (!enabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore on unsupported WebViews
+      }
+    }
   }
 
   setMusicEnabled(enabled: boolean): void {
@@ -233,43 +242,48 @@ class SoundEngine {
 
   playPlace(): void {
     if (!this.soundEnabled) return;
-    // Clean, subtle wooden block knock with slight organic pitch variance
+    const now = performance.now();
+    if (now - this.lastPlaceMs < 40) return;
+    this.lastPlaceMs = now;
+    // Slightly fuller, clean tactile wooden block snap with subtle organic pitch variance
     const pitch = 0.96 + Math.random() * 0.08;
-    this.playNoiseBurst(0.022, 0.05, 1450 * pitch, 900 * pitch, 2.2);
-    this.playTone(245 * pitch, 0.068, 'triangle', 0.13, 0, 118 * pitch, 0.003);
-    this.playTone(490 * pitch, 0.038, 'sine', 0.045, 0.002, 360 * pitch, 0.003);
+    this.playNoiseBurst(0.026, 0.072, 1500 * pitch, 860 * pitch, 2.1);
+    this.playTone(250 * pitch, 0.072, 'triangle', 0.175, 0, 112 * pitch, 0.003);
+    this.playTone(500 * pitch, 0.042, 'sine', 0.062, 0.002, 360 * pitch, 0.003);
   }
 
   playInvalid(): void {
     if (!this.soundEnabled) return;
     // Muted low double knock when placement fails
-    this.playTone(175, 0.09, 'triangle', 0.09, 0, 130);
-    this.playTone(140, 0.1, 'sawtooth', 0.045, 0.055, 105);
+    this.playTone(175, 0.09, 'triangle', 0.095, 0, 130);
+    this.playTone(140, 0.1, 'sawtooth', 0.048, 0.055, 105);
   }
 
-  playClear(lines: number): void {
+  playClear(lines: number, streak = 1): void {
     if (!this.soundEnabled || lines <= 0) return;
+    const now = performance.now();
+    if (now - this.lastClearMs < 75) return;
+    this.lastClearMs = now;
 
-    // 1. Noticeably louder & punchier line-smash transient synchronized with line flash
+    // 1. Prominent punchy line-smash transient synchronized with line highlight & shatter
     const intensity = Math.min(4, Math.max(1, lines));
-    const impactBoost = 1 + (intensity - 1) * 0.1;
+    const impactBoost = 1 + (intensity - 1) * 0.12;
+    const streakPitch = Math.min(1.38, 1 + Math.max(0, streak - 1) * 0.06);
 
-    this.playTone(160, 0.17, 'sine', Math.min(0.36, 0.28 * impactBoost), 0, 48, 0.004);
+    this.playTone(165, 0.18, 'sine', Math.min(0.42, 0.34 * impactBoost), 0, 46, 0.004);
     this.playNoiseBurst(
-      0.13,
-      Math.min(0.26, 0.21 * impactBoost),
-      1900,
-      440,
+      0.14,
+      Math.min(0.32, 0.25 * impactBoost),
+      2000,
+      420,
       0.95,
       0
     );
 
-    // 2. Smooth ascending resonant chime scaled by cleared lines (lightweight node count)
-    const base = 523.25; // C5
+    // 2. Smooth ascending resonant chime scaled by cleared lines & streak (lightweight node count)
+    const base = 523.25 * streakPitch; // C5 rising with consecutive clears
     const ratios =
-      lines >= 4
-        ? [1, 1.25, 1.5, 2]
-        : lines === 3
+      lines >= 3
         ? [1, 1.25, 1.5, 2]
         : lines === 2
         ? [1, 1.25, 1.5]
@@ -278,10 +292,10 @@ class SoundEngine {
     ratios.forEach((mult, idx) => {
       this.playTone(
         base * mult,
-        0.24,
+        0.25,
         idx % 2 === 0 ? 'triangle' : 'sine',
-        0.18,
-        0.02 + idx * 0.04,
+        0.22,
+        0.018 + idx * 0.042,
         undefined,
         0.006
       );
@@ -294,6 +308,29 @@ class SoundEngine {
     chord.forEach((f, idx) => {
       this.playTone(f, 0.3, 'triangle', 0.14, idx * 0.075);
     });
+  }
+
+  speakPraise(word: string): void {
+    if (!this.soundEnabled || !word) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(word);
+      const voices = synth.getVoices();
+      const preferred =
+        voices.find((v) => /^en(-|_)(US|GB)/i.test(v.lang)) ??
+        voices.find((v) => /^en/i.test(v.lang)) ??
+        null;
+      if (preferred) utterance.voice = preferred;
+      utterance.lang = preferred?.lang ?? 'en-US';
+      utterance.rate = 1.1;
+      utterance.pitch = 1.14;
+      utterance.volume = 0.92;
+      synth.speak(utterance);
+    } catch {
+      // Gracefully skip on WebViews without speech synthesis support
+    }
   }
 
   playGameOver(): void {

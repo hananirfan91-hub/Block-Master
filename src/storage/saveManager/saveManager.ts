@@ -1,7 +1,7 @@
 import { PersistedSaveData } from '../../types/game';
 import { idbDelete, idbGet, idbSet } from '../database/indexedDb';
 
-export const SAVE_SCHEMA_VERSION = 2;
+export const SAVE_SCHEMA_VERSION = 3;
 const LS_BACKUP_KEY = 'block_master_backup_v1';
 
 export function createDefaultSaveData(): PersistedSaveData {
@@ -24,6 +24,7 @@ export function createDefaultSaveData(): PersistedSaveData {
       totalPlaytimeSeconds: 0,
       totalCombos: 0,
       highestComboLines: 0,
+      bestStreak: 0,
       dailyChallengesCompleted: 0,
     },
     settings: {
@@ -65,13 +66,16 @@ export function validateAndMigrateSaveData(raw: unknown): PersistedSaveData {
   const settings = (data.settings ?? {}) as Partial<PersistedSaveData['settings']>;
   const stats = (data.stats ?? {}) as Partial<PersistedSaveData['stats']>;
 
-  // Validate activeSession grid shape before restoring
+  // Safely validate activeSession grid shape for the 8x8 board upgrade.
+  // Legacy 10x10 active boards are safely closed without touching scores, coins,
+  // unlocked levels, levelProgress, achievements, or settings.
   let validSession = null;
   if (
     data.activeSession &&
     typeof data.activeSession === 'object' &&
     Array.isArray(data.activeSession.board) &&
-    data.activeSession.board.length === 10 &&
+    data.activeSession.board.length === 8 &&
+    data.activeSession.board.every((row) => Array.isArray(row) && row.length === 8) &&
     Array.isArray(data.activeSession.tray)
   ) {
     validSession = data.activeSession;
@@ -103,6 +107,7 @@ export function validateAndMigrateSaveData(raw: unknown): PersistedSaveData {
       totalPlaytimeSeconds: safeNumber(stats.totalPlaytimeSeconds, 0),
       totalCombos: safeNumber(stats.totalCombos, 0),
       highestComboLines: safeNumber(stats.highestComboLines, 0),
+      bestStreak: safeNumber(stats.bestStreak, 0),
       dailyChallengesCompleted: safeNumber(stats.dailyChallengesCompleted, 0),
     },
     settings: {

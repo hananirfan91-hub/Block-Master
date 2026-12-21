@@ -65,8 +65,8 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({
           </h2>
 
           <div className="w-full grid grid-cols-[116px_1fr] gap-3 items-center">
-            {/* Mini 10x10 Board Preview */}
-            <div className="w-[116px] h-[116px] rounded-xl bg-[#131849] p-1.5 grid grid-cols-10 grid-rows-10 gap-[1.5px] shadow">
+            {/* Mini 8x8 Board Preview */}
+            <div className="w-[116px] h-[116px] rounded-xl bg-[#131849] p-1.5 grid grid-cols-8 grid-rows-8 gap-[2px] shadow">
               {previewBoard.map((row, r) =>
                 row.map((cell, c) => (
                   <div

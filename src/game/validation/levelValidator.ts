@@ -114,12 +114,13 @@ function pickSolverMove(
         }
 
         let comboIntersections = 0;
+        const nearThreshold = BOARD_SIZE - 2;
         for (let i = 0; i < BOARD_SIZE; i++) {
-          if (rowCounts[i] >= 8) nearLines++;
-          if (colCounts[i] >= 8) nearLines++;
-          if (needsCombo && rowCounts[i] >= 8) {
+          if (rowCounts[i] >= nearThreshold) nearLines++;
+          if (colCounts[i] >= nearThreshold) nearLines++;
+          if (needsCombo && rowCounts[i] >= nearThreshold) {
             for (let j = 0; j < BOARD_SIZE; j++) {
-              if (!nextBoard[i][j].filled && colCounts[j] >= 8) {
+              if (!nextBoard[i][j].filled && colCounts[j] >= nearThreshold) {
                 comboIntersections++;
               }
             }
@@ -130,7 +131,7 @@ function pickSolverMove(
           if (totalLines >= 2) {
             moveScore += 5000 + totalLines * 500;
           } else if (totalLines === 1) {
-            moveScore += filledTotal > 32 ? 240 : -220;
+            moveScore += filledTotal > 22 ? 240 : -220;
           }
           moveScore += comboIntersections * 120;
         } else {
@@ -168,8 +169,8 @@ export function simulateLevelPlayability(
     return { valid: false, reason: 'Board starts with already-completed lines' };
   }
 
-  if (config.prefilledCells.length > 45) {
-    return { valid: false, reason: 'Excessive prefilled density' };
+  if (config.prefilledCells.length > 28) {
+    return { valid: false, reason: 'Excessive prefilled density for 8x8 board' };
   }
 
   let board = board0;

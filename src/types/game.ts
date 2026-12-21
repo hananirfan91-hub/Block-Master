@@ -138,6 +138,7 @@ export interface PlayerStats {
   totalPlaytimeSeconds: number;
   totalCombos: number;
   highestComboLines: number;
+  bestStreak?: number;
   dailyChallengesCompleted: number;
 }
 

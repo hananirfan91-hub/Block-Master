@@ -25,8 +25,8 @@ function evaluateBoardHeuristic(board: BoardGrid): number {
       if (board[i][j].filled) rowCount++;
       if (board[j][i].filled) colCount++;
     }
-    if (rowCount >= 7) score += rowCount * 3;
-    if (colCount >= 7) score += colCount * 3;
+    if (rowCount >= BOARD_SIZE - 3) score += rowCount * 3;
+    if (colCount >= BOARD_SIZE - 3) score += colCount * 3;
   }
 
   // Penalize trapped isolated 1x1 empty cells

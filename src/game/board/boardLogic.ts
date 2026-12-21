@@ -1,6 +1,6 @@
 import { BlockColorId, BlockShape, BoardGrid, PieceInstance } from '../../types/game';
 
-export const BOARD_SIZE = 10;
+export const BOARD_SIZE = 8;
 
 export function createEmptyBoard(): BoardGrid {
   return Array.from({ length: BOARD_SIZE }, () =>
@@ -58,6 +58,72 @@ export function canPlacePiece(
     }
   }
   return true;
+}
+
+/**
+ * Smart grid snapping:
+ * 1. Returns the rounded target cell if valid.
+ * 2. Otherwise checks immediate neighbors (radius 1) ordered by Euclidean distance
+ *    to (rawRow, rawCol) so dragging snaps naturally to the nearest valid slot.
+ * 3. Falls back to the rounded cell marked invalid so the red preview renders.
+ */
+export function findNearestSnapCell(
+  board: BoardGrid,
+  shape: BlockShape,
+  rawRow: number,
+  rawCol: number
+): { row: number; col: number; isValid: boolean } | null {
+  const baseRow = Math.round(rawRow);
+  const baseCol = Math.round(rawCol);
+  const pRows = shape.matrix.length;
+  const pCols = shape.matrix[0].length;
+
+  // Allow snapping smoothly when pointer is over or slightly bordering the 8x8 grid
+  if (
+    baseRow < -2 ||
+    baseCol < -2 ||
+    baseRow > BOARD_SIZE - pRows + 2 ||
+    baseCol > BOARD_SIZE - pCols + 2
+  ) {
+    return null;
+  }
+
+  if (canPlacePiece(board, shape, baseRow, baseCol)) {
+    return { row: baseRow, col: baseCol, isValid: true };
+  }
+
+  let bestRow = -1;
+  let bestCol = -1;
+  let bestDistSq = Infinity;
+
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const rr = baseRow + dr;
+      const cc = baseCol + dc;
+      if (!canPlacePiece(board, shape, rr, cc)) continue;
+      const dy = rr - rawRow;
+      const dx = cc - rawCol;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        bestRow = rr;
+        bestCol = cc;
+      }
+    }
+  }
+
+  if (bestRow !== -1) {
+    // Only magnet-snap if the nearest valid cell is within ~1.05 cells of pointer target
+    if (bestDistSq <= 1.25) {
+      return { row: bestRow, col: bestCol, isValid: true };
+    }
+  }
+
+  // Clamp invalid preview slightly so players always see clear red feedback near edges
+  const clampedRow = Math.max(0, Math.min(BOARD_SIZE - pRows, baseRow));
+  const clampedCol = Math.max(0, Math.min(BOARD_SIZE - pCols, baseCol));
+  return { row: clampedRow, col: clampedCol, isValid: false };
 }
 
 export function placePieceOnBoard(

@@ -13,6 +13,7 @@ import {
   ClearingEffectState,
   DragPreviewState,
   GameBoard,
+  PlacementBurstState,
   ScorePopup,
   SmashBurstState,
 } from '../../components/Board/GameBoard';
@@ -28,6 +29,7 @@ import {
   cloneBoard,
   findCompletedLines,
   findCompletedLinesWithPiece,
+  findNearestSnapCell,
   placePieceOnBoard,
 } from '../../game/board/boardLogic';
 import { computeBestHint } from '../../game/hints/hintEngine';
@@ -77,22 +79,21 @@ interface ActiveDragMutable {
   captureTarget: HTMLElement | null;
 }
 
-const noopSetDragTarget: React.Dispatch<
-  React.SetStateAction<{ row: number; col: number } | null>
-> = () => {};
+type SnapTarget = { row: number; col: number; isValid: boolean } | null;
+
+const noopSetDragTarget: React.Dispatch<React.SetStateAction<SnapTarget>> = () => {};
 
 interface BoardStageProps {
   boardRef: React.RefObject<HTMLDivElement | null>;
   board: ActiveGameState['board'];
   tray: ActiveGameState['tray'];
   dragPieceIndex: number | null;
-  setDragTargetRef: React.MutableRefObject<
-    React.Dispatch<React.SetStateAction<{ row: number; col: number } | null>>
-  >;
+  setDragTargetRef: React.MutableRefObject<React.Dispatch<React.SetStateAction<SnapTarget>>>;
   blockThemeId: string;
   bgThemeId: string;
   clearingEffect: ClearingEffectState | null;
   smashBurst: SmashBurstState | null;
+  placementBurst: PlacementBurstState | null;
   activeHint: HintRecommendation | null;
   scorePopup: ScorePopup | null;
   onBoardCellClick: (row: number, col: number) => void;
@@ -108,13 +109,12 @@ const BoardStage: React.FC<BoardStageProps> = React.memo(({
   bgThemeId,
   clearingEffect,
   smashBurst,
+  placementBurst,
   activeHint,
   scorePopup,
   onBoardCellClick,
 }) => {
-  const [dragTarget, setDragTarget] = useState<{ row: number; col: number } | null>(
-    null
-  );
+  const [dragTarget, setDragTarget] = useState<SnapTarget>(null);
   setDragTargetRef.current = setDragTarget;
 
   useEffect(() => {
@@ -128,8 +128,7 @@ const BoardStage: React.FC<BoardStageProps> = React.memo(({
     const piece = tray[dragPieceIndex];
     if (!piece || piece.used) return null;
 
-    const { row, col } = dragTarget;
-    const isValid = canPlacePiece(board, piece.shape, row, col);
+    const { row, col, isValid } = dragTarget;
     let wouldClearRows: number[] = [];
     let wouldClearCols: number[] = [];
 
@@ -162,6 +161,7 @@ const BoardStage: React.FC<BoardStageProps> = React.memo(({
       dragPreview={dragPreview}
       clearingEffect={clearingEffect}
       smashBurst={smashBurst}
+      placementBurst={placementBurst}
       activeHint={activeHint}
       hintShape={hintPiece?.shape ?? null}
       hintColor={hintPiece?.color ?? null}
@@ -183,6 +183,7 @@ interface GamePlayScreenProps {
     linesCleared: number;
     combosAchieved: number;
     highestComboLines: number;
+    bestStreak: number;
     playtimeSeconds: number;
     coinsEarned: number;
     xpEarned: number;
@@ -215,17 +216,23 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   const dragOverlayRef = useRef<HTMLDivElement | null>(null);
   const activeDragRef = useRef<ActiveDragMutable | null>(null);
   const latestPointerRef = useRef<{ x: number; y: number } | null>(null);
-  const setDragTargetRef = useRef<
-    React.Dispatch<React.SetStateAction<{ row: number; col: number } | null>>
-  >(noopSetDragTarget);
+  const setDragTargetRef = useRef<React.Dispatch<React.SetStateAction<SnapTarget>>>(
+    noopSetDragTarget
+  );
   const rafIdRef = useRef<number | null>(null);
   const clearTimerRef = useRef<number | null>(null);
   const smashBurstTimerRef = useRef<number | null>(null);
+  const placementBurstTimerRef = useRef<number | null>(null);
   const scorePopupTimerRef = useRef<number | null>(null);
   const effectSeqRef = useRef<number>(1);
+  const lastPraiseRef = useRef<string>('');
   const cleanupDragListenersRef = useRef<(() => void) | null>(null);
   const announcedNewBestRef = useRef<boolean>(false);
+  const maxComboLinesRef = useRef<number>(0);
+  const maxStreakRef = useRef<number>(session.streak);
 
+  const boardStateRef = useRef(session.board);
+  boardStateRef.current = session.board;
   const trayRef = useRef(session.tray);
   trayRef.current = session.tray;
 
@@ -233,6 +240,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   const [selectedPieceIdx, setSelectedPieceIdx] = useState<number | null>(null);
   const [clearingEffect, setClearingEffect] = useState<ClearingEffectState | null>(null);
   const [smashBurst, setSmashBurst] = useState<SmashBurstState | null>(null);
+  const [placementBurst, setPlacementBurst] = useState<PlacementBurstState | null>(null);
   const [scorePopup, setScorePopup] = useState<ScorePopup | null>(null);
   const [activeHint, setActiveHint] = useState<HintRecommendation | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -303,6 +311,10 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       window.clearTimeout(smashBurstTimerRef.current);
       smashBurstTimerRef.current = null;
     }
+    if (placementBurstTimerRef.current !== null) {
+      window.clearTimeout(placementBurstTimerRef.current);
+      placementBurstTimerRef.current = null;
+    }
     if (scorePopupTimerRef.current !== null) {
       window.clearTimeout(scorePopupTimerRef.current);
       scorePopupTimerRef.current = null;
@@ -310,9 +322,12 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     setSelectedPieceIdx(null);
     setClearingEffect(null);
     setSmashBurst(null);
+    setPlacementBurst(null);
     setScorePopup(null);
     setActiveHint(null);
     setStatusBanner(null);
+    maxComboLinesRef.current = 0;
+    maxStreakRef.current = session.streak;
     announcedNewBestRef.current =
       session.mode === 'classic' &&
       typeof session.startingBestScore === 'number' &&
@@ -340,6 +355,10 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         window.clearTimeout(smashBurstTimerRef.current);
         smashBurstTimerRef.current = null;
       }
+      if (placementBurstTimerRef.current !== null) {
+        window.clearTimeout(placementBurstTimerRef.current);
+        placementBurstTimerRef.current = null;
+      }
       if (scorePopupTimerRef.current !== null) {
         window.clearTimeout(scorePopupTimerRef.current);
         scorePopupTimerRef.current = null;
@@ -354,14 +373,14 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     }, 2200);
   }, []);
 
-  // Compute snapped grid (row, col) from pointer coordinates without triggering layout reflow during drag
+  // Smart grid snap: resolves nearest valid cell (radius 1) or invalid preview cell without layout reflows
   const getSnappedCellFromPointer = useCallback(
     (
       pieceIndex: number,
       clientX: number,
       clientY: number,
       touchOffsetY: number
-    ): { row: number; col: number } | null => {
+    ): SnapTarget => {
       const rect = boardRectRef.current ?? boardRef.current?.getBoundingClientRect() ?? null;
       const piece = trayRef.current[pieceIndex];
       if (!rect || !piece || piece.used) return null;
@@ -375,7 +394,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       const shapeRows = piece.shape.matrix.length;
       const shapeCols = piece.shape.matrix[0].length;
 
-      const margin = cellW * 1.4;
+      const margin = cellW * 1.35;
       if (
         targetCenterX < rect.left - margin ||
         targetCenterX > rect.right + margin ||
@@ -388,10 +407,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       const rawCol = (targetCenterX - rect.left) / cellW - shapeCols / 2;
       const rawRow = (targetCenterY - rect.top) / cellH - shapeRows / 2;
 
-      return {
-        row: Math.round(rawRow),
-        col: Math.round(rawCol),
-      };
+      return findNearestSnapCell(boardStateRef.current, piece.shape, rawRow, rawCol);
     },
     []
   );
@@ -447,6 +463,36 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       const nextCombos = session.combosAchieved + (totalLines >= 2 ? 1 : 0);
       const nextMoves = session.movesUsed + 1;
 
+      if (totalLines > maxComboLinesRef.current) {
+        maxComboLinesRef.current = totalLines;
+      }
+      if (scoreRes.nextStreak > maxStreakRef.current) {
+        maxStreakRef.current = scoreRes.nextStreak;
+      }
+
+      // Trigger subtle placement spark burst on every valid drop
+      const placedCells: Array<{ r: number; c: number }> = [];
+      for (let dr = 0; dr < piece.shape.matrix.length; dr++) {
+        for (let dc = 0; dc < piece.shape.matrix[0].length; dc++) {
+          if (piece.shape.matrix[dr][dc] === 1) {
+            placedCells.push({ r: row + dr, c: col + dc });
+          }
+        }
+      }
+      const burstId = ++effectSeqRef.current;
+      if (placementBurstTimerRef.current !== null) {
+        window.clearTimeout(placementBurstTimerRef.current);
+      }
+      setPlacementBurst({
+        id: burstId,
+        cells: placedCells,
+        color: piece.color,
+      });
+      placementBurstTimerRef.current = window.setTimeout(() => {
+        placementBurstTimerRef.current = null;
+        setPlacementBurst(null);
+      }, 300);
+
       if (totalLines > 0) {
         if (clearTimerRef.current !== null) {
           window.clearTimeout(clearTimerRef.current);
@@ -474,7 +520,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         clearTimerRef.current = window.setTimeout(() => {
           clearTimerRef.current = null;
           setClearingEffect(null);
-        }, 215);
+        }, 235);
 
         if (smashBurstTimerRef.current !== null) {
           window.clearTimeout(smashBurstTimerRef.current);
@@ -483,33 +529,92 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           id: effectId,
           rows,
           cols,
+          streak: scoreRes.nextStreak,
         });
         smashBurstTimerRef.current = window.setTimeout(() => {
           smashBurstTimerRef.current = null;
           setSmashBurst(null);
-        }, 485);
+        }, 490);
 
-        soundEngine.playClear(totalLines);
+        soundEngine.playClear(totalLines, scoreRes.nextStreak);
         hapticsManager.medium();
 
+        const isBoardAllClear = nextBoard.every((boardRow) =>
+          boardRow.every((boardCell) => !boardCell.filled)
+        );
+        const comboLevel = Math.max(
+          scoreRes.nextStreak >= 2 ? scoreRes.nextStreak : 0,
+          totalLines >= 2 ? totalLines : 0
+        );
+        const singleLinePraises = [
+          'Good!',
+          'Well Done!',
+          'Great!',
+          'Superb!',
+          'Excellent!',
+          'Amazing!',
+        ] as const;
+        const pickRandomPraise = (): string => {
+          const choices = singleLinePraises.filter((w) => w !== lastPraiseRef.current);
+          const chosen = choices[Math.floor(Math.random() * choices.length)] ?? 'Great!';
+          lastPraiseRef.current = chosen;
+          return chosen;
+        };
+        const praise =
+          isBoardAllClear || totalLines >= 5 || scoreRes.nextStreak >= 6
+            ? 'Perfect!'
+            : totalLines === 4 || scoreRes.nextStreak === 5
+            ? 'Amazing!'
+            : totalLines === 3 || scoreRes.nextStreak === 4
+            ? 'Excellent!'
+            : totalLines === 2 || scoreRes.nextStreak === 3
+            ? 'Superb!'
+            : pickRandomPraise();
+        lastPraiseRef.current = praise;
+        soundEngine.speakPraise(praise);
+
+        // Anchor praise & score right at the smashed row/column location
+        const cellPct = 100 / BOARD_SIZE;
+        const pieceCenterR = row + piece.shape.matrix.length * 0.5;
+        const pieceCenterC = col + piece.shape.matrix[0].length * 0.5;
+        const rawXPct =
+          cols.length > 0
+            ? (cols.reduce((acc, c) => acc + (c + 0.5), 0) / cols.length) * cellPct
+            : pieceCenterC * cellPct;
+        const rawYPct =
+          rows.length > 0
+            ? (rows.reduce((acc, r) => acc + (r + 0.5), 0) / rows.length) * cellPct
+            : pieceCenterR * cellPct;
+        const anchorXPct = Math.max(26, Math.min(74, rawXPct));
+        const anchorYPct = Math.max(22, Math.min(78, rawYPct));
+
+        const isHighCombo = comboLevel >= 2 || isBoardAllClear;
         const sub =
-          totalLines >= 2
-            ? `COMBO x${totalLines}!`
-            : scoreRes.nextStreak > 1
-            ? `STREAK x${scoreRes.nextStreak}`
+          isBoardAllClear
+            ? comboLevel >= 2
+              ? `ALL CLEAR · COMBO ${comboLevel}`
+              : 'ALL CLEAR!'
+            : comboLevel >= 2
+            ? `COMBO ${comboLevel}`
             : undefined;
+
         if (scorePopupTimerRef.current !== null) {
           window.clearTimeout(scorePopupTimerRef.current);
         }
         setScorePopup({
-          id: Date.now(),
+          id: effectId,
           text: `+${scoreRes.totalPoints}`,
           subtext: sub,
+          praise,
+          comboLevel: comboLevel > 0 ? comboLevel : undefined,
+          highCombo: isHighCombo,
+          anchorXPct,
+          anchorYPct,
         });
         scorePopupTimerRef.current = window.setTimeout(() => {
           scorePopupTimerRef.current = null;
           setScorePopup(null);
-        }, 840);
+        }, 1380);
       } else {
         soundEngine.playPlace();
         hapticsManager.light();
@@ -586,7 +691,8 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           score: nextScore,
           linesCleared: nextLines,
           combosAchieved: nextCombos,
-          highestComboLines: totalLines,
+          highestComboLines: maxComboLinesRef.current,
+          bestStreak: maxStreakRef.current,
           playtimeSeconds: elapsedSeconds,
           coinsEarned: campaignConfig.rewardCoins,
           xpEarned: campaignConfig.rewardXp,
@@ -621,7 +727,8 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           score: nextScore,
           linesCleared: nextLines,
           combosAchieved: nextCombos,
-          highestComboLines: totalLines,
+          highestComboLines: maxComboLinesRef.current,
+          bestStreak: maxStreakRef.current,
           playtimeSeconds: elapsedSeconds,
           coinsEarned: coins,
           xpEarned: xp,
@@ -665,7 +772,8 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           score: nextScore,
           linesCleared: nextLines,
           combosAchieved: nextCombos,
-          highestComboLines: totalLines,
+          highestComboLines: maxComboLinesRef.current,
+          bestStreak: maxStreakRef.current,
           playtimeSeconds: elapsedSeconds,
           coinsEarned,
           xpEarned,
@@ -746,11 +854,11 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       boardRectRef.current = rect;
       const isSm = window.innerWidth >= 640;
       const gap = isSm ? 4 : 3;
-      const cellH = rect ? rect.height / BOARD_SIZE : 34;
+      const cellH = rect ? rect.height / BOARD_SIZE : 44;
       const cellSize = rect
-        ? Math.max(20, Math.round(((rect.width - gap * (BOARD_SIZE - 1)) / BOARD_SIZE) * 10) / 10)
-        : 30;
-      const touchOffsetY = e.pointerType === 'touch' ? -cellH * 2.1 : 0;
+        ? Math.max(24, Math.round(((rect.width - gap * (BOARD_SIZE - 1)) / BOARD_SIZE) * 10) / 10)
+        : 36;
+      const touchOffsetY = e.pointerType === 'touch' ? -cellH * 1.65 : 0;
       const shapeRows = piece.shape.matrix.length;
       const shapeCols = piece.shape.matrix[0].length;
       const halfW = (shapeCols * cellSize + Math.max(0, shapeCols - 1) * gap) * 0.5;
@@ -787,7 +895,13 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         );
         setDragTargetRef.current((prev) => {
           if (!prev && !snapped) return prev;
-          if (prev && snapped && prev.row === snapped.row && prev.col === snapped.col) {
+          if (
+            prev &&
+            snapped &&
+            prev.row === snapped.row &&
+            prev.col === snapped.col &&
+            prev.isValid === snapped.isValid
+          ) {
             return prev;
           }
           return snapped;
@@ -826,7 +940,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         boardRectRef.current = nextRect;
         const currentDrag = activeDragRef.current;
         if (currentDrag && nextRect && currentDrag.pointerType === 'touch') {
-          currentDrag.touchOffsetY = -(nextRect.height / BOARD_SIZE) * 2.1;
+          currentDrag.touchOffsetY = -(nextRect.height / BOARD_SIZE) * 1.65;
         }
       };
 
@@ -846,7 +960,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
 
         cancelActiveDrag();
 
-        if (snapped) {
+        if (snapped && snapped.isValid) {
           executeMoveRef.current(currentDrag.pieceIndex, snapped.row, snapped.col);
         }
       };
@@ -1089,7 +1203,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         )}
       </div>
 
-      {/* 10x10 Board */}
+      {/* 8x8 Board */}
       <div className="w-full flex items-center justify-center flex-1 min-h-0">
         <BoardStage
           boardRef={boardRef}
@@ -1101,6 +1215,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           bgThemeId={save.settings.activeBgThemeId}
           clearingEffect={clearingEffect}
           smashBurst={smashBurst}
+          placementBurst={placementBurst}
           activeHint={activeHint}
           scorePopup={scorePopup}
           onBoardCellClick={handleBoardCellTap}
@@ -1117,11 +1232,11 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
             piece.shape.matrix.length,
             piece.shape.matrix[0].length
           );
-          const cellSize = maxDim >= 5 ? 12 : maxDim === 4 ? 14 : maxDim === 3 ? 17 : 20;
+          const cellSize = maxDim >= 5 ? 13 : maxDim === 4 ? 16 : maxDim === 3 ? 20 : 24;
 
           return (
             <div
-              key={piece.uid}
+              key={`tray_${idx}_${piece.uid}`}
               onPointerDown={(e) => startPieceDrag(idx, e)}
               className={`w-full h-[70px] sm:h-[78px] rounded-xl flex items-center justify-center touch-none cursor-grab active:cursor-grabbing ${
                 piece.used

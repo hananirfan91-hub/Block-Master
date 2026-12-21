@@ -29,22 +29,22 @@ export function generateDailyChallenge(dateKey: string = getLocalDateKey()): Dai
   const rowCounts = new Array<number>(BOARD_SIZE).fill(0);
   const colCounts = new Array<number>(BOARD_SIZE).fill(0);
 
-  const targetCells = 14 + rng.int(0, 6);
+  const targetCells = 9 + rng.int(0, 5);
   let guard = 0;
   while (prefilledCells.length < targetCells && guard < 100) {
     guard++;
     const r = rng.int(1, BOARD_SIZE - 2);
     const c = rng.int(1, BOARD_SIZE - 2);
     const key = `${r},${c}`;
-    if (occupied.has(key) || rowCounts[r] >= 6 || colCounts[c] >= 6) continue;
+    if (occupied.has(key) || rowCounts[r] >= 5 || colCounts[c] >= 5) continue;
     occupied.add(key);
     rowCounts[r]++;
     colCounts[c]++;
     prefilledCells.push({ r, c, color: rng.pick(BLOCK_COLORS) });
   }
 
-  const targetLines = 5 + rng.int(0, 3);
-  const targetScore = 900 + rng.int(0, 4) * 150;
+  const targetLines = 4 + rng.int(0, 3);
+  const targetScore = 750 + rng.int(0, 4) * 150;
 
   return {
     dateKey,

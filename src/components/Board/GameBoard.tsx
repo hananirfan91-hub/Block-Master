@@ -22,6 +22,11 @@ export interface ScorePopup {
   id: number;
   text: string;
   subtext?: string;
+  praise?: string;
+  comboLevel?: number;
+  highCombo?: boolean;
+  anchorXPct?: number;
+  anchorYPct?: number;
 }
 
 export interface ClearingEffectState {
@@ -35,6 +40,13 @@ export interface SmashBurstState {
   id: number;
   rows: number[];
   cols: number[];
+  streak?: number;
+}
+
+export interface PlacementBurstState {
+  id: number;
+  cells: Array<{ r: number; c: number }>;
+  color: BlockColorId;
 }
 
 interface GameBoardProps {
@@ -45,6 +57,7 @@ interface GameBoardProps {
   dragPreview: DragPreviewState | null;
   clearingEffect: ClearingEffectState | null;
   smashBurst: SmashBurstState | null;
+  placementBurst: PlacementBurstState | null;
   activeHint: HintRecommendation | null;
   hintShape: BlockShape | null;
   hintColor: BlockColorId | null;
@@ -94,18 +107,18 @@ const BoardCell: React.FC<BoardCellProps> = React.memo(({
 
   if (filled && color) {
     const tone = palette[color];
-    bgStyle = `linear-gradient(145deg, ${tone.light} 0%, ${tone.main} 45%, ${tone.dark} 100%)`;
+    bgStyle = `linear-gradient(160deg, ${tone.light} 0%, ${tone.main} 46%, ${tone.dark} 100%)`;
     extraClass = 'bm-block-bevel';
     if (justPlaced) extraClass += ' animate-place-pop';
-    if (isWillClear) extraClass += ' ring-2 ring-amber-300';
+    if (isWillClear) extraClass += ' ring-2 ring-amber-200 brightness-110';
   } else if (isPreview && previewColor) {
     if (previewValid) {
       const tone = palette[previewColor];
-      bgStyle = `${tone.main}88`;
-      extraClass = 'ring-1 ring-white/70';
+      bgStyle = `${tone.main}aa`;
+      extraClass = 'ring-2 ring-emerald-300/95';
     } else {
-      bgStyle = 'rgba(239, 68, 68, 0.35)';
-      extraClass = 'ring-1 ring-red-400/80';
+      bgStyle = 'rgba(239, 68, 68, 0.42)';
+      extraClass = 'ring-2 ring-red-400/95';
     }
   } else if (isHint && hintColor) {
     const tone = palette[hintColor];
@@ -122,16 +135,16 @@ const BoardCell: React.FC<BoardCellProps> = React.memo(({
       type="button"
       data-row={row}
       data-col={col}
-      className={`relative w-full h-full rounded-[5px] sm:rounded-[6px] focus:outline-none ${extraClass}`}
+      className={`relative w-full h-full rounded-[7px] sm:rounded-[8px] focus:outline-none ${extraClass}`}
       style={{ background: bgStyle }}
       aria-label={`Row ${row + 1} Column ${col + 1}${filled ? ' occupied' : ' empty'}`}
     >
       {smashTone && (
         <span
           key={`smash_${clearingId}`}
-          className="pointer-events-none absolute inset-0 z-10 rounded-[5px] sm:rounded-[6px] bm-block-bevel animate-clear-flash"
+          className="pointer-events-none absolute inset-0 z-10 rounded-[7px] sm:rounded-[8px] bm-block-bevel animate-clear-flash"
           style={{
-            background: `linear-gradient(145deg, #ffffff 0%, ${smashTone.light} 35%, ${smashTone.main} 100%)`,
+            background: `linear-gradient(160deg, #ffffff 0%, ${smashTone.light} 35%, ${smashTone.main} 100%)`,
             animationDelay: `${clearingDelayMs}ms`,
           }}
         />
@@ -149,9 +162,70 @@ const BUTTERFLY_PALETTES = [
   { wing: '#fb7185', inner: '#fecdd3' },
 ];
 
+const PlacementSparkOverlay: React.FC<{
+  burst: PlacementBurstState;
+  palette: ReturnType<typeof getBlockPalette>;
+}> = React.memo(({ burst, palette }) => {
+  const cellPct = 100 / BOARD_SIZE;
+  const tone = palette[burst.color] ?? palette.cyan;
+  const sparks = useMemo(() => {
+    const list: Array<{ leftPct: number; topPct: number; dx: number; dy: number }> = [];
+    const maxSparks = 8;
+    const dirs = [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ];
+    for (let i = 0; i < burst.cells.length && list.length < maxSparks; i++) {
+      const cell = burst.cells[i];
+      const [ox, oy] = dirs[i % dirs.length];
+      list.push({
+        leftPct: (cell.c + 0.5) * cellPct,
+        topPct: (cell.r + 0.5) * cellPct,
+        dx: ox * 14,
+        dy: oy * 14,
+      });
+      if (burst.cells.length <= 4 && list.length < maxSparks) {
+        const [ox2, oy2] = dirs[(i + 2) % dirs.length];
+        list.push({
+          leftPct: (cell.c + 0.5) * cellPct,
+          topPct: (cell.r + 0.5) * cellPct,
+          dx: ox2 * 16,
+          dy: oy2 * 12,
+        });
+      }
+    }
+    return list;
+  }, [burst, cellPct]);
+
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 z-20 overflow-visible"
+      style={{ contain: 'layout style' }}
+      aria-hidden="true"
+    >
+      {sparks.map((s, idx) => (
+        <span
+          key={`ps_${burst.id}_${idx}`}
+          className="absolute w-1.5 h-1.5 -ml-[3px] -mt-[3px] rounded-full animate-bm-place-spark"
+          style={{
+            left: `${s.leftPct}%`,
+            top: `${s.topPct}%`,
+            backgroundColor: idx % 2 === 0 ? tone.light : '#ffffff',
+            ['--spark-x' as string]: `${s.dx}px`,
+            ['--spark-y' as string]: `${s.dy}px`,
+          }}
+        />
+      ))}
+    </div>
+  );
+});
+
 const SmashFlightOverlay: React.FC<{ burst: SmashBurstState }> = React.memo(({ burst }) => {
-  const particles = useMemo(() => {
-    const butterflies: Array<{
+  const cellPct = 100 / BOARD_SIZE;
+  const butterflies = useMemo(() => {
+    const list: Array<{
       leftPct: number;
       topPct: number;
       flyX: number;
@@ -161,48 +235,27 @@ const SmashFlightOverlay: React.FC<{ burst: SmashBurstState }> = React.memo(({ b
       paletteIdx: number;
       scale: number;
     }> = [];
-    const motes: Array<{
-      leftPct: number;
-      topPct: number;
-      flyX: number;
-      flyY: number;
-      delayMs: number;
-      color: string;
-      round: boolean;
-    }> = [];
 
-    const maxButterflies = 8;
-    const maxMotes = 8;
+    const isCombo = (burst.streak ?? 1) >= 2 || burst.rows.length + burst.cols.length >= 2;
+    const maxButterflies = isCombo ? 12 : 8;
     let seed = (Math.floor(Math.abs(burst.id)) % 97) + 1;
 
     burst.rows.forEach((r, rOrder) => {
-      const anchors = [18, 50, 82];
+      const anchors = [16, 38, 62, 84];
+      const topPct = (r + 0.5) * cellPct;
       anchors.forEach((xPct, idx) => {
-        if (butterflies.length < maxButterflies && (idx < 2 || burst.rows.length === 1)) {
+        if (list.length < maxButterflies) {
           const dir = (idx + rOrder) % 2 === 0 ? -1 : 1;
           const pIdx = Math.abs(seed + r + idx) % BUTTERFLY_PALETTES.length;
-          butterflies.push({
+          list.push({
             leftPct: xPct,
-            topPct: r * 10 + 5,
-            flyX: dir * (24 + ((seed + idx * 17) % 30)),
-            flyY: -(38 + ((seed + idx * 23) % 40)),
+            topPct,
+            flyX: dir * (24 + ((seed + idx * 17) % 34)),
+            flyY: -(38 + ((seed + idx * 23) % 44)),
             flyRot: dir * (14 + ((seed + idx * 11) % 20)),
-            delayMs: idx * 20,
+            delayMs: idx * 18,
             paletteIdx: pIdx,
-            scale: 0.92 + ((idx + r) % 2) * 0.14,
-          });
-        }
-        if (motes.length < maxMotes) {
-          const dir = (idx + rOrder + 1) % 2 === 0 ? -1 : 1;
-          const pIdx = Math.abs(seed + idx + rOrder) % BUTTERFLY_PALETTES.length;
-          motes.push({
-            leftPct: Math.min(94, xPct + 5),
-            topPct: r * 10 + 5,
-            flyX: dir * (18 + ((seed + idx * 19) % 34)),
-            flyY: (idx % 2 === 0 ? -1 : 1) * (20 + ((seed + idx * 13) % 28)),
-            delayMs: idx * 16,
-            color: BUTTERFLY_PALETTES[pIdx].wing,
-            round: idx % 2 === 0,
+            scale: (isCombo ? 1.05 : 0.94) + ((idx + r) % 2) * 0.16,
           });
         }
         seed += 7;
@@ -210,41 +263,29 @@ const SmashFlightOverlay: React.FC<{ burst: SmashBurstState }> = React.memo(({ b
     });
 
     burst.cols.forEach((c, cOrder) => {
-      const anchors = [20, 52, 82];
+      const anchors = [18, 42, 64, 84];
+      const leftPct = (c + 0.5) * cellPct;
       anchors.forEach((yPct, idx) => {
-        if (butterflies.length < maxButterflies && (idx < 2 || burst.cols.length === 1)) {
+        if (list.length < maxButterflies) {
           const dir = (idx + cOrder) % 2 === 0 ? -1 : 1;
           const pIdx = Math.abs(seed + c + idx) % BUTTERFLY_PALETTES.length;
-          butterflies.push({
-            leftPct: c * 10 + 5,
+          list.push({
+            leftPct,
             topPct: yPct,
-            flyX: dir * (30 + ((seed + idx * 19) % 34)),
-            flyY: -(30 + ((seed + idx * 21) % 36)),
+            flyX: dir * (30 + ((seed + idx * 19) % 38)),
+            flyY: -(30 + ((seed + idx * 21) % 38)),
             flyRot: dir * (16 + ((seed + idx * 9) % 22)),
-            delayMs: idx * 20,
+            delayMs: idx * 18,
             paletteIdx: pIdx,
-            scale: 0.92 + ((idx + c) % 2) * 0.14,
-          });
-        }
-        if (motes.length < maxMotes) {
-          const dir = (idx + cOrder + 1) % 2 === 0 ? -1 : 1;
-          const pIdx = Math.abs(seed + idx + cOrder) % BUTTERFLY_PALETTES.length;
-          motes.push({
-            leftPct: c * 10 + 5,
-            topPct: Math.min(94, yPct + 4),
-            flyX: dir * (20 + ((seed + idx * 17) % 32)),
-            flyY: -(18 + ((seed + idx * 15) % 32)),
-            delayMs: idx * 16,
-            color: BUTTERFLY_PALETTES[pIdx].inner,
-            round: idx % 2 === 1,
+            scale: (isCombo ? 1.05 : 0.94) + ((idx + c) % 2) * 0.16,
           });
         }
         seed += 11;
       });
     });
 
-    return { butterflies, motes };
-  }, [burst]);
+    return list;
+  }, [burst, cellPct]);
 
   return (
     <div
@@ -252,24 +293,7 @@ const SmashFlightOverlay: React.FC<{ burst: SmashBurstState }> = React.memo(({ b
       style={{ contain: 'layout style' }}
       aria-hidden="true"
     >
-      {particles.motes.map((m, idx) => (
-        <span
-          key={`mote_${burst.id}_${idx}`}
-          className={`absolute w-2 h-2 animate-bm-fly-mote ${
-            m.round ? 'rounded-full' : 'rounded-[2px]'
-          }`}
-          style={{
-            left: `${m.leftPct}%`,
-            top: `${m.topPct}%`,
-            backgroundColor: m.color,
-            animationDelay: `${m.delayMs}ms`,
-            ['--fly-x' as string]: `${m.flyX}px`,
-            ['--fly-y' as string]: `${m.flyY}px`,
-          }}
-        />
-      ))}
-
-      {particles.butterflies.map((b, idx) => {
+      {butterflies.map((b, idx) => {
         const colors = BUTTERFLY_PALETTES[b.paletteIdx] ?? BUTTERFLY_PALETTES[0];
         return (
           <div
@@ -285,8 +309,8 @@ const SmashFlightOverlay: React.FC<{ burst: SmashBurstState }> = React.memo(({ b
             }}
           >
             <svg
-              width={Math.round(20 * b.scale)}
-              height={Math.round(16 * b.scale)}
+              width={Math.round(22 * b.scale)}
+              height={Math.round(18 * b.scale)}
               viewBox="0 0 24 20"
               className="animate-bm-wing-flap"
             >
@@ -323,6 +347,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
   dragPreview,
   clearingEffect,
   smashBurst,
+  placementBurst,
   activeHint,
   hintShape,
   hintColor,
@@ -404,22 +429,23 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
   const clearingCols = clearingEffect?.cols ?? [];
   const clearingId = clearingEffect?.id ?? 0;
 
+  const cellPct = 100 / BOARD_SIZE;
+
   return (
     <div
-      className="relative w-full max-w-[380px] sm:max-w-[410px] aspect-square mx-auto p-2 sm:p-2.5 rounded-2xl select-none touch-none"
+      className="relative w-full max-w-[400px] sm:max-w-[436px] aspect-square mx-auto p-1.5 sm:p-2 rounded-2xl select-none touch-none"
       style={{
         background: bgTheme.boardBg,
         border: `2px solid ${bgTheme.borderGlow}`,
-        boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
       }}
     >
       <div
         ref={boardRef}
         onClick={handleGridClick}
-        className="w-full h-full grid grid-cols-10 grid-rows-10 gap-[3px] sm:gap-[4px]"
+        className="w-full h-full grid grid-cols-8 grid-rows-8 gap-[3px] sm:gap-[4px]"
         style={{ contain: 'layout paint' }}
         role="grid"
-        aria-label="10 by 10 block puzzle board"
+        aria-label="8 by 8 block puzzle board"
       >
         {board.map((row, rIdx) =>
           row.map((cell, cIdx) => {
@@ -441,7 +467,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
 
             return (
               <BoardCell
-                key={idx}
+                key={`cell_${rIdx}_${cIdx}`}
                 row={rIdx}
                 col={cIdx}
                 filled={cell.filled}
@@ -464,36 +490,82 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
         )}
       </div>
 
-      {/* Fast Golden Line Smash Starburst Beams (no blur filter for smooth Android rendering) */}
-      {clearingRows.map((r) => (
-        <div
-          key={`beam_r_${clearingId}_${r}`}
-          className="pointer-events-none absolute left-2 right-2 h-[8%] rounded-full bg-gradient-to-r from-amber-300/20 via-white/95 to-amber-300/20 animate-bm-beam-row"
-          style={{ top: `calc(${r * 10}% + 1%)` }}
-        />
-      ))}
-      {clearingCols.map((c) => (
-        <div
-          key={`beam_c_${clearingId}_${c}`}
-          className="pointer-events-none absolute top-2 bottom-2 w-[8%] rounded-full bg-gradient-to-b from-amber-300/20 via-white/95 to-amber-300/20 animate-bm-beam-col"
-          style={{ left: `calc(${c * 10}% + 1%)` }}
-        />
-      ))}
+      {/* Subtle Placement Sparks */}
+      {placementBurst && (
+        <PlacementSparkOverlay key={`pb_${placementBurst.id}`} burst={placementBurst} palette={palette} />
+      )}
 
-      {/* Colorful Flying Butterflies & Sparkles on Line Smash */}
-      {smashBurst && <SmashFlightOverlay key={smashBurst.id} burst={smashBurst} />}
+      {/* Butterfly-only Animations on Line Smash */}
+      {smashBurst && <SmashFlightOverlay key={`sb_${smashBurst.id}`} burst={smashBurst} />}
 
-      {/* Floating +Score Popup matching reference */}
+      {/* Floating Praise, +Score & COMBO N positioned right where the line smashed */}
       {scorePopup && (
         <div
-          key={scorePopup.id}
-          className="pointer-events-none absolute left-1/2 top-1/2 z-20 animate-float-score text-center"
+          key={`sp_${scorePopup.id}`}
+          className="pointer-events-none absolute z-50 animate-float-score text-center whitespace-nowrap"
+          style={{
+            left: `${scorePopup.anchorXPct ?? 50}%`,
+            top: `${scorePopup.anchorYPct ?? 50}%`,
+            transform: 'translate(-50%, -50%)',
+          }}
         >
-          <div className="font-display font-black text-3xl sm:text-4xl text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
+          {scorePopup.praise && (
+            <div
+              className={`font-display font-black tracking-wider uppercase leading-none mb-0.5 ${
+                scorePopup.praise === 'Perfect!'
+                  ? 'text-3xl sm:text-4xl text-yellow-300'
+                  : scorePopup.praise === 'Amazing!'
+                  ? 'text-3xl sm:text-4xl text-pink-300'
+                  : scorePopup.praise === 'Excellent!'
+                  ? 'text-3xl sm:text-4xl text-cyan-200'
+                  : scorePopup.praise === 'Superb!'
+                  ? 'text-3xl sm:text-4xl text-purple-200'
+                  : scorePopup.praise === 'Great!'
+                  ? 'text-2xl sm:text-3xl text-emerald-300'
+                  : scorePopup.praise === 'Well Done!'
+                  ? 'text-2xl sm:text-3xl text-sky-200'
+                  : 'text-2xl sm:text-3xl text-amber-200'
+              }`}
+              style={{
+                WebkitTextStroke: '1.5px rgba(10, 12, 34, 0.92)',
+                textShadow:
+                  '0 3px 0 rgba(10, 12, 34, 0.98), 0 6px 14px rgba(0, 0, 0, 0.85)',
+              }}
+            >
+              {scorePopup.praise}
+            </div>
+          )}
+
+          <div
+            className={`font-display font-black leading-tight ${
+              scorePopup.highCombo
+                ? 'text-4xl sm:text-5xl text-yellow-200'
+                : 'text-3xl sm:text-4xl text-amber-300'
+            }`}
+            style={{
+              WebkitTextStroke: '1.5px rgba(10, 12, 34, 0.9)',
+              textShadow:
+                '0 3px 0 rgba(10, 12, 34, 0.95), 0 6px 12px rgba(0, 0, 0, 0.78)',
+            }}
+          >
             {scorePopup.text}
           </div>
+
           {scorePopup.subtext && (
-            <div className="font-display font-extrabold text-xs sm:text-sm text-cyan-200 tracking-wide uppercase drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+            <div
+              className={`font-display font-extrabold tracking-wider uppercase mt-0.5 ${
+                (scorePopup.comboLevel ?? 0) >= 4
+                  ? 'text-sm sm:text-base text-yellow-200'
+                  : scorePopup.highCombo
+                  ? 'text-sm sm:text-base text-amber-300'
+                  : 'text-xs sm:text-sm text-cyan-200'
+              }`}
+              style={{
+                textShadow: scorePopup.highCombo
+                  ? '0 0 12px rgba(251,191,36,0.75), 0 2px 4px rgba(0,0,0,0.95)'
+                  : '0 2px 4px rgba(0,0,0,0.92)',
+              }}
+            >
               {scorePopup.subtext}
             </div>
           )}

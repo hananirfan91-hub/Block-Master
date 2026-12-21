@@ -1,5 +1,15 @@
 import React from 'react';
-import { ArrowLeft, Award, CheckCircle2, Trophy } from 'lucide-react';
+import {
+  ArrowLeft,
+  Award,
+  CheckCircle2,
+  Crown,
+  Flame,
+  Gamepad2,
+  Layers,
+  MapPin,
+  Trophy,
+} from 'lucide-react';
 import { ACHIEVEMENTS_CATALOG } from '../../game/rewards/rewardsSystem';
 import { PersistedSaveData } from '../../types/game';
 
@@ -13,6 +23,51 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
   onBack,
 }) => {
   const unlockedCount = save.unlockedAchievements.length;
+  const bestComboLabel =
+    save.stats.highestComboLines > 0
+      ? `${save.stats.highestComboLines} Lines`
+      : (save.stats.bestStreak ?? 0) > 0
+      ? `Streak x${save.stats.bestStreak}`
+      : '—';
+
+  const personalStats = [
+    {
+      label: 'Highest Score',
+      value: save.stats.classicBestScore.toLocaleString(),
+      icon: Crown,
+      accent: 'text-amber-300',
+    },
+    {
+      label: 'Games Played',
+      value: save.stats.gamesPlayed.toLocaleString(),
+      icon: Gamepad2,
+      accent: 'text-cyan-300',
+    },
+    {
+      label: 'Lines Cleared',
+      value: save.stats.totalLinesCleared.toLocaleString(),
+      icon: Layers,
+      accent: 'text-sky-300',
+    },
+    {
+      label: 'Levels Completed',
+      value: save.stats.totalLevelsCompleted.toLocaleString(),
+      icon: Trophy,
+      accent: 'text-emerald-300',
+    },
+    {
+      label: 'Current Level',
+      value: `Lv. ${save.highestUnlockedLevel.toLocaleString()}`,
+      icon: MapPin,
+      accent: 'text-purple-300',
+    },
+    {
+      label: 'Best Combo',
+      value: bestComboLabel,
+      icon: Flame,
+      accent: 'text-pink-300',
+    },
+  ];
 
   return (
     <div className="h-full w-full flex flex-col items-center px-4 py-4 overflow-hidden">
@@ -28,10 +83,10 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
 
         <div className="text-center">
           <h1 className="font-display font-black text-xl text-white">
-            Achievements
+            Stats &amp; Achievements
           </h1>
           <p className="text-xs text-cyan-300 font-semibold tabular-nums">
-            {unlockedCount} / {ACHIEVEMENTS_CATALOG.length} Unlocked
+            {unlockedCount} / {ACHIEVEMENTS_CATALOG.length} Badges Unlocked
           </p>
         </div>
 
@@ -39,6 +94,43 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
       </header>
 
       <div className="w-full max-w-[440px] flex-1 bm-scroll flex flex-col gap-2.5 pb-6 pr-1">
+        {/* Personal Best & Offline Statistics Card */}
+        <section className="bm-card-panel rounded-2xl p-3.5 mb-1" aria-label="Personal Statistics">
+          <div className="flex items-center justify-between mb-2.5">
+            <h2 className="font-display font-black text-sm text-white uppercase tracking-wide">
+              Personal Statistics
+            </h2>
+            {(save.stats.bestStreak ?? 0) > 1 && (
+              <span className="text-[11px] font-bold text-amber-300 tabular-nums">
+                Best Streak x{save.stats.bestStreak}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {personalStats.map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <div
+                  key={stat.label}
+                  className="rounded-xl bg-[#101542]/90 border border-indigo-400/20 px-2.5 py-2 flex flex-col gap-0.5"
+                >
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold text-indigo-200/80 uppercase tracking-wide">
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${stat.accent}`} />
+                    <span className="truncate">{stat.label}</span>
+                  </div>
+                  <div className="font-display font-black text-base text-white tabular-nums">
+                    {stat.value}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <h2 className="font-display font-bold text-xs uppercase tracking-wider text-indigo-200/80 px-1 pt-1">
+          Achievements
+        </h2>
+
         {ACHIEVEMENTS_CATALOG.map((ach) => {
           const unlocked = save.unlockedAchievements.includes(ach.id);
           const currentVal = Math.min(ach.target, ach.getValue(save));

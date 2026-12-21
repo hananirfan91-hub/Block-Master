@@ -28,6 +28,19 @@ const CELEBRATION_ELEMENTS = [
   { bottom: '12%', left: '52%', size: 'w-2 h-2 rounded-sm bg-sky-300', delay: '-1.8s' },
 ];
 
+const BURST_PARTICLES = [
+  { x: -115, y: -95, rot: -150, color: '#fbbf24', round: false, delay: 0 },
+  { x: 118, y: -88, rot: 145, color: '#22d3ee', round: true, delay: 30 },
+  { x: -130, y: -25, rot: -110, color: '#f472b6', round: false, delay: 45 },
+  { x: 132, y: -18, rot: 120, color: '#34d399', round: false, delay: 20 },
+  { x: -92, y: -128, rot: -175, color: '#a78bfa', round: true, delay: 55 },
+  { x: 88, y: -132, rot: 165, color: '#fde047', round: false, delay: 15 },
+  { x: -102, y: 78, rot: -130, color: '#38bdf8', round: true, delay: 40 },
+  { x: 108, y: 82, rot: 140, color: '#fb7185', round: false, delay: 60 },
+  { x: -45, y: -145, rot: -95, color: '#4ade80', round: false, delay: 35 },
+  { x: 48, y: -140, rot: 110, color: '#facc15', round: true, delay: 50 },
+];
+
 export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
   open,
   title,
@@ -51,19 +64,34 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
       aria-modal="true"
       aria-label={title}
     >
-      {/* Subtle floating celebration sparkles & mini blocks */}
+      {/* Subtle floating celebration sparkles & short confetti burst */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
         <div className="relative w-full max-w-[420px] h-[440px]">
           {CELEBRATION_ELEMENTS.map((item, idx) => (
             <span
               key={idx}
-              className={`absolute ${item.size} opacity-80 shadow-[0_0_8px_rgba(255,255,255,0.45)] animate-bm-celebrate`}
+              className={`absolute ${item.size} opacity-80 animate-bm-celebrate`}
               style={{
                 top: item.top,
                 bottom: item.bottom,
                 left: item.left,
                 right: item.right,
                 animationDelay: item.delay,
+              }}
+            />
+          ))}
+          {BURST_PARTICLES.map((p, idx) => (
+            <span
+              key={`burst_${idx}`}
+              className={`absolute left-1/2 top-1/3 w-2.5 h-2.5 animate-bm-burst-confetti ${
+                p.round ? 'rounded-full' : 'rounded-[2px]'
+              }`}
+              style={{
+                backgroundColor: p.color,
+                animationDelay: `${p.delay}ms`,
+                ['--burst-x' as string]: `${p.x}px`,
+                ['--burst-y' as string]: `${p.y}px`,
+                ['--burst-rot' as string]: `${p.rot}deg`,
               }}
             />
           ))}
