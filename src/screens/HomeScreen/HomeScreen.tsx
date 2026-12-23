@@ -89,8 +89,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
           <div className="w-full h-2 rounded-full bg-[#11153e] border border-indigo-400/30 overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-cyan-400 to-purple-500 rounded-full transition-all duration-300"
-              style={{ width: `${levelInfo.progressPercent}%` }}
+              className="h-full w-full bg-gradient-to-r from-cyan-400 to-purple-500 rounded-full transition-transform duration-200 origin-left"
+              style={{ transform: `scaleX(${Math.max(0, Math.min(1, levelInfo.progressPercent / 100))})` }}
             />
           </div>
         </div>

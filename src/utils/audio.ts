@@ -17,6 +17,8 @@ class SoundEngine {
   private visibilityBound = false;
   private lastPlaceMs = 0;
   private lastClearMs = 0;
+  private cachedVoice: SpeechSynthesisVoice | null | undefined = undefined;
+  private pendingPraiseTimer: number | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -132,11 +134,17 @@ class SoundEngine {
 
   setSoundEnabled(enabled: boolean): void {
     this.soundEnabled = enabled;
-    if (!enabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore on unsupported WebViews
+    if (!enabled) {
+      if (this.pendingPraiseTimer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(this.pendingPraiseTimer);
+        this.pendingPraiseTimer = null;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore on unsupported WebViews
+        }
       }
     }
   }
@@ -310,27 +318,60 @@ class SoundEngine {
     });
   }
 
+  private resolvePraiseVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
+    if (this.cachedVoice !== undefined) return this.cachedVoice;
+    const voices = synth.getVoices();
+    if (voices.length === 0) {
+      if (typeof synth.addEventListener === 'function') {
+        synth.addEventListener(
+          'voiceschanged',
+          () => {
+            const loaded = synth.getVoices();
+            this.cachedVoice =
+              loaded.find((v) => /^en(-|_)(US|GB)/i.test(v.lang)) ??
+              loaded.find((v) => /^en/i.test(v.lang)) ??
+              null;
+          },
+          { once: true }
+        );
+      }
+      return null;
+    }
+    this.cachedVoice =
+      voices.find((v) => /^en(-|_)(US|GB)/i.test(v.lang)) ??
+      voices.find((v) => /^en/i.test(v.lang)) ??
+      null;
+    return this.cachedVoice;
+  }
+
   speakPraise(word: string): void {
     if (!this.soundEnabled || !word) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      const synth = window.speechSynthesis;
-      synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(word);
-      const voices = synth.getVoices();
-      const preferred =
-        voices.find((v) => /^en(-|_)(US|GB)/i.test(v.lang)) ??
-        voices.find((v) => /^en/i.test(v.lang)) ??
-        null;
-      if (preferred) utterance.voice = preferred;
-      utterance.lang = preferred?.lang ?? 'en-US';
-      utterance.rate = 1.1;
-      utterance.pitch = 1.14;
-      utterance.volume = 0.92;
-      synth.speak(utterance);
-    } catch {
-      // Gracefully skip on WebViews without speech synthesis support
+
+    if (this.pendingPraiseTimer !== null) {
+      window.clearTimeout(this.pendingPraiseTimer);
+      this.pendingPraiseTimer = null;
     }
+
+    // Defer slightly so React paints the cleared board, butterflies, and praise text on frame 0
+    this.pendingPraiseTimer = window.setTimeout(() => {
+      this.pendingPraiseTimer = null;
+      if (!this.soundEnabled) return;
+      try {
+        const synth = window.speechSynthesis;
+        synth.cancel();
+        const utterance = new SpeechSynthesisUtterance(word);
+        const preferred = this.resolvePraiseVoice(synth);
+        if (preferred) utterance.voice = preferred;
+        utterance.lang = preferred?.lang ?? 'en-US';
+        utterance.rate = 1.1;
+        utterance.pitch = 1.14;
+        utterance.volume = 0.92;
+        synth.speak(utterance);
+      } catch {
+        // Gracefully skip on WebViews without speech synthesis support
+      }
+    }, 40);
   }
 
   playGameOver(): void {

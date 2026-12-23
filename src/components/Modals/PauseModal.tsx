@@ -25,7 +25,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-5"
       role="dialog"
       aria-modal="true"
       aria-label={t(language, 'paused')}

@@ -161,23 +161,31 @@ export async function loadSaveData(): Promise<PersistedSaveData> {
   return createDefaultSaveData();
 }
 
-export async function persistSaveData(data: PersistedSaveData): Promise<void> {
+export async function persistSaveData(
+  data: PersistedSaveData,
+  options?: { syncMirror?: boolean }
+): Promise<void> {
   const stamped: PersistedSaveData = {
     ...data,
     version: SAVE_SCHEMA_VERSION,
     lastSavedAt: Date.now(),
   };
+  const syncMirror = options?.syncMirror ?? true;
 
-  try {
-    localStorage.setItem(LS_BACKUP_KEY, JSON.stringify(stamped));
-  } catch {
-    // Quota fallback
-  }
-
+  let idbOk = false;
   try {
     await idbSet(stamped);
+    idbOk = true;
   } catch {
-    // Already mirrored in localStorage
+    idbOk = false;
+  }
+
+  if (syncMirror || !idbOk) {
+    try {
+      localStorage.setItem(LS_BACKUP_KEY, JSON.stringify(stamped));
+    } catch {
+      // Quota fallback
+    }
   }
 }
 

@@ -120,7 +120,7 @@ export default function App() {
   latestSaveRef.current = save;
   const saveTimerRef = useRef<number | null>(null);
 
-  // Auto-persist save data after hydration (debounced during active moves; immediate on run finish/clear)
+  // Auto-persist save data after hydration (async IDB debounced during active play; full mirror on run finish/clear)
   useEffect(() => {
     if (!hydrated) return;
     if (saveTimerRef.current !== null) {
@@ -129,14 +129,14 @@ export default function App() {
     }
 
     if (!save.activeSession) {
-      persistSaveData(save);
+      persistSaveData(save, { syncMirror: true });
       return;
     }
 
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null;
-      persistSaveData(latestSaveRef.current);
-    }, 350);
+      persistSaveData(latestSaveRef.current, { syncMirror: false });
+    }, 1200);
 
     return () => {
       if (saveTimerRef.current !== null) {
@@ -146,7 +146,7 @@ export default function App() {
     };
   }, [save, hydrated]);
 
-  // Flush save immediately on app interruption / backgrounding
+  // Flush save immediately (with localStorage mirror) on app interruption / backgrounding
   useEffect(() => {
     if (!hydrated) return;
     const handleBackground = () => {
@@ -155,7 +155,7 @@ export default function App() {
           window.clearTimeout(saveTimerRef.current);
           saveTimerRef.current = null;
         }
-        persistSaveData(latestSaveRef.current);
+        persistSaveData(latestSaveRef.current, { syncMirror: true });
       }
     };
     document.addEventListener('visibilitychange', handleBackground);
@@ -493,6 +493,23 @@ export default function App() {
     setScreen('home');
   };
 
+  const handleSplashFinish = useCallback(() => setScreen('home'), []);
+
+  const handleExitToHome = useCallback(() => {
+    setIsPaused(false);
+    setActiveSession(latestSaveRef.current.activeSession);
+    persistSaveData(latestSaveRef.current, { syncMirror: true });
+    setScreen('home');
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    soundEngine.playClick();
+    setSave((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, soundEnabled: !prev.settings.soundEnabled },
+    }));
+  }, []);
+
   const bgTheme = getBackgroundTheme(save.settings.activeBgThemeId);
 
   const showDesktopSidebar = screen !== 'splash';
@@ -619,7 +636,7 @@ export default function App() {
       {/* Main Active Viewport */}
       <main className="relative z-10 flex-1 h-full overflow-hidden">
         {screen === 'splash' && (
-          <SplashScreen onFinish={() => setScreen('home')} />
+          <SplashScreen onFinish={handleSplashFinish} />
         )}
 
         {screen === 'home' && (
@@ -644,16 +661,8 @@ export default function App() {
             onRecordRunCompletion={handleRecordRunCompletion}
             onRestartSession={handleRestartSession}
             onNextLevel={handleStartCampaignLevel}
-            onExitToHome={() => {
-              setIsPaused(false);
-              setActiveSession(save.activeSession);
-              setScreen('home');
-            }}
-            onToggleSound={() =>
-              handleUpdateSettings({
-                soundEnabled: !save.settings.soundEnabled,
-              })
-            }
+            onExitToHome={handleExitToHome}
+            onToggleSound={handleToggleSound}
           />
         )}
 

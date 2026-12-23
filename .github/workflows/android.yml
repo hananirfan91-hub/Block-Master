@@ -79,7 +79,7 @@ jobs:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          PKG_VERSION="$(node -p "require('./package.json').version || '1.1.0'")"
+          PKG_VERSION="$(node -p "require('./package.json').version || '1.1.1'")"
           AUTO_CODE=$((1 + ${RUN_NUMBER:-1}))
           if [ -n "$INPUT_VERSION_CODE" ] && [ "$INPUT_VERSION_CODE" -gt 0 ] 2>/dev/null; then
             TARGET_CODE="$INPUT_VERSION_CODE"

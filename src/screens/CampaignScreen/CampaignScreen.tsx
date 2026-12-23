@@ -205,7 +205,7 @@ export const CampaignScreen: React.FC<CampaignScreenProps> = ({
       {/* Level Objective Preview Sheet */}
       {previewLevel && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/78 p-4"
           role="dialog"
           aria-modal="true"
         >

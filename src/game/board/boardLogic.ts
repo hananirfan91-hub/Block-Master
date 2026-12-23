@@ -248,25 +248,37 @@ export function clearCompletedLines(
   cols: number[]
 ): { nextBoard: BoardGrid; clearedCellCount: number } {
   const next = cloneBoard(board);
-  const clearedSet = new Set<string>();
+  const clearedMask = new Uint8Array(BOARD_SIZE * BOARD_SIZE);
+  let clearedCellCount = 0;
 
-  for (const r of rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const rowOffset = r * BOARD_SIZE;
     for (let c = 0; c < BOARD_SIZE; c++) {
-      clearedSet.add(`${r},${c}`);
+      const idx = rowOffset + c;
+      if (clearedMask[idx] === 0) {
+        clearedMask[idx] = 1;
+        clearedCellCount++;
+      }
       next[r][c] = { filled: false, color: null };
     }
   }
 
-  for (const c of cols) {
+  for (let i = 0; i < cols.length; i++) {
+    const c = cols[i];
     for (let r = 0; r < BOARD_SIZE; r++) {
-      clearedSet.add(`${r},${c}`);
+      const idx = r * BOARD_SIZE + c;
+      if (clearedMask[idx] === 0) {
+        clearedMask[idx] = 1;
+        clearedCellCount++;
+      }
       next[r][c] = { filled: false, color: null };
     }
   }
 
   return {
     nextBoard: next,
-    clearedCellCount: clearedSet.size,
+    clearedCellCount,
   };
 }
 
@@ -289,10 +301,18 @@ export function getValidPlacements(
 }
 
 export function canAnyPieceFit(board: BoardGrid, tray: PieceInstance[]): boolean {
-  for (const piece of tray) {
+  for (let i = 0; i < tray.length; i++) {
+    const piece = tray[i];
     if (piece.used) continue;
-    if (getValidPlacements(board, piece.shape).length > 0) {
-      return true;
+    const shape = piece.shape;
+    const maxR = BOARD_SIZE - shape.matrix.length;
+    const maxC = BOARD_SIZE - shape.matrix[0].length;
+    for (let r = 0; r <= maxR; r++) {
+      for (let c = 0; c <= maxC; c++) {
+        if (canPlacePiece(board, shape, r, c)) {
+          return true;
+        }
+      }
     }
   }
   return false;

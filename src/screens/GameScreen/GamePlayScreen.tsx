@@ -99,6 +99,8 @@ interface BoardStageProps {
   onBoardCellClick: (row: number, col: number) => void;
 }
 
+const EMPTY_LINES: number[] = [];
+
 const BoardStage: React.FC<BoardStageProps> = React.memo(({
   boardRef,
   board,
@@ -129,13 +131,13 @@ const BoardStage: React.FC<BoardStageProps> = React.memo(({
     if (!piece || piece.used) return null;
 
     const { row, col, isValid } = dragTarget;
-    let wouldClearRows: number[] = [];
-    let wouldClearCols: number[] = [];
+    let wouldClearRows = EMPTY_LINES;
+    let wouldClearCols = EMPTY_LINES;
 
     if (isValid) {
       const lines = findCompletedLinesWithPiece(board, piece.shape, row, col);
-      wouldClearRows = lines.rows;
-      wouldClearCols = lines.cols;
+      wouldClearRows = lines.rows.length > 0 ? lines.rows : EMPTY_LINES;
+      wouldClearCols = lines.cols.length > 0 ? lines.cols : EMPTY_LINES;
     }
 
     return {
@@ -216,14 +218,15 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   const dragOverlayRef = useRef<HTMLDivElement | null>(null);
   const activeDragRef = useRef<ActiveDragMutable | null>(null);
   const latestPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const lastSnapRef = useRef<SnapTarget>(null);
   const setDragTargetRef = useRef<React.Dispatch<React.SetStateAction<SnapTarget>>>(
     noopSetDragTarget
   );
-  const rafIdRef = useRef<number | null>(null);
   const clearTimerRef = useRef<number | null>(null);
   const smashBurstTimerRef = useRef<number | null>(null);
   const placementBurstTimerRef = useRef<number | null>(null);
   const scorePopupTimerRef = useRef<number | null>(null);
+  const statusBannerTimerRef = useRef<number | null>(null);
   const effectSeqRef = useRef<number>(1);
   const lastPraiseRef = useRef<string>('');
   const cleanupDragListenersRef = useRef<(() => void) | null>(null);
@@ -238,6 +241,8 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
 
   const [drag, setDrag] = useState<DragSession | null>(null);
   const [selectedPieceIdx, setSelectedPieceIdx] = useState<number | null>(null);
+  const selectedPieceIdxRef = useRef<number | null>(selectedPieceIdx);
+  selectedPieceIdxRef.current = selectedPieceIdx;
   const [clearingEffect, setClearingEffect] = useState<ClearingEffectState | null>(null);
   const [smashBurst, setSmashBurst] = useState<SmashBurstState | null>(null);
   const [placementBurst, setPlacementBurst] = useState<PlacementBurstState | null>(null);
@@ -278,10 +283,6 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   );
 
   const cancelActiveDrag = useCallback(() => {
-    if (rafIdRef.current !== null) {
-      window.cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
     const prevDrag = activeDragRef.current;
     if (prevDrag?.captureTarget) {
       try {
@@ -296,8 +297,16 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     cleanupDragListenersRef.current = null;
     activeDragRef.current = null;
     latestPointerRef.current = null;
+    const overlay = dragOverlayRef.current;
+    if (overlay) {
+      overlay.style.opacity = '0';
+      overlay.style.transform = 'translate3d(-9999px, -9999px, 0)';
+    }
     setDrag(null);
-    setDragTargetRef.current(null);
+    if (lastSnapRef.current !== null) {
+      lastSnapRef.current = null;
+      setDragTargetRef.current(null);
+    }
   }, []);
 
   // Reset transient UI state when switching level/mode/restarting
@@ -363,12 +372,20 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         window.clearTimeout(scorePopupTimerRef.current);
         scorePopupTimerRef.current = null;
       }
+      if (statusBannerTimerRef.current !== null) {
+        window.clearTimeout(statusBannerTimerRef.current);
+        statusBannerTimerRef.current = null;
+      }
     };
   }, [cancelActiveDrag]);
 
   const showBanner = useCallback((msg: string) => {
+    if (statusBannerTimerRef.current !== null) {
+      window.clearTimeout(statusBannerTimerRef.current);
+    }
     setStatusBanner(msg);
-    window.setTimeout(() => {
+    statusBannerTimerRef.current = window.setTimeout(() => {
+      statusBannerTimerRef.current = null;
       setStatusBanner((prev) => (prev === msg ? null : prev));
     }, 2200);
   }, []);
@@ -491,7 +508,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       placementBurstTimerRef.current = window.setTimeout(() => {
         placementBurstTimerRef.current = null;
         setPlacementBurst(null);
-      }, 300);
+      }, 240);
 
       if (totalLines > 0) {
         if (clearTimerRef.current !== null) {
@@ -520,7 +537,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         clearTimerRef.current = window.setTimeout(() => {
           clearTimerRef.current = null;
           setClearingEffect(null);
-        }, 235);
+        }, 195);
 
         if (smashBurstTimerRef.current !== null) {
           window.clearTimeout(smashBurstTimerRef.current);
@@ -534,7 +551,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         smashBurstTimerRef.current = window.setTimeout(() => {
           smashBurstTimerRef.current = null;
           setSmashBurst(null);
-        }, 490);
+        }, 460);
 
         soundEngine.playClear(totalLines, scoreRes.nextStreak);
         hapticsManager.medium();
@@ -879,33 +896,32 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       activeDragRef.current = active;
       latestPointerRef.current = { x: e.clientX, y: e.clientY };
 
+      const overlay = dragOverlayRef.current;
+      if (overlay) {
+        overlay.style.opacity = '1';
+      }
       applyOverlayTransform(e.clientX, e.clientY, touchOffsetY, halfW, halfH);
 
-      const flushTargetCell = () => {
-        rafIdRef.current = null;
-        const currentDrag = activeDragRef.current;
-        const pt = latestPointerRef.current;
-        if (!currentDrag || !pt || !currentDrag.hasMoved) return;
-
+      const syncSnapTarget = (clientX: number, clientY: number, currentDrag: ActiveDragMutable) => {
         const snapped = getSnappedCellFromPointer(
           currentDrag.pieceIndex,
-          pt.x,
-          pt.y,
+          clientX,
+          clientY,
           currentDrag.touchOffsetY
         );
-        setDragTargetRef.current((prev) => {
-          if (!prev && !snapped) return prev;
-          if (
-            prev &&
-            snapped &&
-            prev.row === snapped.row &&
-            prev.col === snapped.col &&
-            prev.isValid === snapped.isValid
-          ) {
-            return prev;
-          }
-          return snapped;
-        });
+        const prev = lastSnapRef.current;
+        if (!prev && !snapped) return;
+        if (
+          prev &&
+          snapped &&
+          prev.row === snapped.row &&
+          prev.col === snapped.col &&
+          prev.isValid === snapped.isValid
+        ) {
+          return;
+        }
+        lastSnapRef.current = snapped;
+        setDragTargetRef.current(snapped);
       };
 
       const handleMove = (ev: PointerEvent) => {
@@ -925,13 +941,13 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         if (!currentDrag.hasMoved) {
           const dx = ev.clientX - currentDrag.startX;
           const dy = ev.clientY - currentDrag.startY;
-          if (dx * dx + dy * dy >= 9) {
+          if (dx * dx + dy * dy >= 1) {
             currentDrag.hasMoved = true;
           }
         }
 
-        if (currentDrag.hasMoved && rafIdRef.current === null) {
-          rafIdRef.current = window.requestAnimationFrame(flushTargetCell);
+        if (currentDrag.hasMoved) {
+          syncSnapTarget(ev.clientX, ev.clientY, currentDrag);
         }
       };
 
@@ -983,9 +999,11 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         window.removeEventListener('resize', handleResize);
       };
 
-      soundEngine.playPickup();
       setSelectedPieceIdx(idx);
-      setDragTargetRef.current(null);
+      if (lastSnapRef.current !== null) {
+        lastSnapRef.current = null;
+        setDragTargetRef.current(null);
+      }
       setDrag({
         pieceIndex: idx,
         pointerId: e.pointerId,
@@ -993,6 +1011,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         cellSize,
         gap,
       });
+      soundEngine.playPickup();
     },
     [
       isPaused,
@@ -1047,15 +1066,13 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     showBanner(hint.reason);
   };
 
-  const handleBoardCellTap = useCallback(
-    (row: number, col: number) => {
-      if (selectedPieceIdx === null) return;
-      const piece = session.tray[selectedPieceIdx];
-      if (!piece || piece.used) return;
-      executeMove(selectedPieceIdx, row, col);
-    },
-    [selectedPieceIdx, session.tray, executeMove]
-  );
+  const handleBoardCellTap = useCallback((row: number, col: number) => {
+    const idx = selectedPieceIdxRef.current;
+    if (idx === null) return;
+    const piece = trayRef.current[idx];
+    if (!piece || piece.used) return;
+    executeMoveRef.current(idx, row, col);
+  }, []);
 
   const displayBestScore = Math.max(
     save.stats.classicBestScore,
@@ -1174,8 +1191,8 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
             </div>
             <div className="w-full h-1.5 rounded-full bg-[#0a0d2d] overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-cyan-400 to-amber-400 transition-all duration-300"
-                style={{ width: `${objectiveProgress.pct}%` }}
+                className="h-full w-full origin-left bg-gradient-to-r from-cyan-400 to-amber-400 transition-transform duration-200"
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, objectiveProgress.pct / 100))})` }}
               />
             </div>
           </div>
@@ -1305,13 +1322,13 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         </button>
       </footer>
 
-      {/* Persistent GPU-accelerated Floating Dragged Piece (transform is managed purely imperatively) */}
+      {/* Persistent GPU-accelerated Floating Dragged Piece (transform & opacity managed imperatively) */}
       <div
         ref={dragOverlayRef}
         className="pointer-events-none fixed left-0 top-0 z-50 bm-drag-overlay"
         style={{
-          visibility:
-            drag && !session.tray[drag.pieceIndex]?.used ? 'visible' : 'hidden',
+          opacity: 0,
+          transform: 'translate3d(-9999px, -9999px, 0)',
         }}
         aria-hidden="true"
       >

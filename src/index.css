@@ -339,27 +339,27 @@
 
 @keyframes bm-float-score {
   0% {
-    transform: translate(-50%, -50%) scale(0.68);
+    transform: translate3d(-50%, -50%, 0) scale3d(0.68, 0.68, 1);
     opacity: 1;
   }
   14% {
-    transform: translate(-50%, -62%) scale(1.22);
+    transform: translate3d(-50%, -62%, 0) scale3d(1.22, 1.22, 1);
     opacity: 1;
   }
   26% {
-    transform: translate(-50%, -58%) scale(1.0);
+    transform: translate3d(-50%, -58%, 0) scale3d(1, 1, 1);
     opacity: 1;
   }
   38% {
-    transform: translate(-50%, -64%) scale(1.06);
+    transform: translate3d(-50%, -64%, 0) scale3d(1.06, 1.06, 1);
     opacity: 1;
   }
   76% {
-    transform: translate(-50%, -78%) scale(1.02);
+    transform: translate3d(-50%, -78%, 0) scale3d(1.02, 1.02, 1);
     opacity: 1;
   }
   100% {
-    transform: translate(-50%, -102%) scale(0.95);
+    transform: translate3d(-50%, -102%, 0) scale3d(0.95, 0.95, 1);
     opacity: 0;
   }
 }
@@ -382,11 +382,11 @@
 @keyframes bm-hint-pulse {
   0%, 100% {
     opacity: 0.45;
-    transform: scale(0.95);
+    transform: scale3d(0.95, 0.95, 1);
   }
   50% {
     opacity: 0.95;
-    transform: scale(1.02);
+    transform: scale3d(1.02, 1.02, 1);
   }
 }
 
@@ -453,7 +453,7 @@
 
 .animate-clear-flash {
   will-change: transform, opacity;
-  animation: bm-clear-flash 185ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  animation: bm-clear-flash 155ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }
 
 .animate-smash-overlay {
@@ -504,12 +504,12 @@
 
 .animate-place-pop {
   will-change: transform;
-  animation: bm-place-pop 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: bm-place-pop 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .animate-bm-place-spark {
   will-change: transform, opacity;
-  animation: bm-place-spark 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: bm-place-spark 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-bm-line-glow {
@@ -523,7 +523,7 @@
 }
 
 .animate-float-score {
-  transform: translate(-50%, -50%);
+  transform: translate3d(-50%, -50%, 0);
   opacity: 1;
   will-change: transform, opacity;
   animation: bm-float-score 1350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;

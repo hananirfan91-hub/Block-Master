@@ -59,7 +59,7 @@ export const LevelCompleteModal: React.FC<LevelCompleteModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-5 overflow-hidden"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-5 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={title}

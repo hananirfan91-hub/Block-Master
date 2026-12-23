@@ -110,7 +110,7 @@ const BoardCell: React.FC<BoardCellProps> = React.memo(({
     bgStyle = `linear-gradient(160deg, ${tone.light} 0%, ${tone.main} 46%, ${tone.dark} 100%)`;
     extraClass = 'bm-block-bevel';
     if (justPlaced) extraClass += ' animate-place-pop';
-    if (isWillClear) extraClass += ' ring-2 ring-amber-200 brightness-110';
+    if (isWillClear) extraClass += ' ring-2 ring-amber-200 opacity-95';
   } else if (isPreview && previewColor) {
     if (previewValid) {
       const tone = palette[previewColor];
@@ -237,7 +237,7 @@ const SmashFlightOverlay: React.FC<{ burst: SmashBurstState }> = React.memo(({ b
     }> = [];
 
     const isCombo = (burst.streak ?? 1) >= 2 || burst.rows.length + burst.cols.length >= 2;
-    const maxButterflies = isCombo ? 12 : 8;
+    const maxButterflies = isCombo ? 9 : 6;
     let seed = (Math.floor(Math.abs(burst.id)) % 97) + 1;
 
     burst.rows.forEach((r, rOrder) => {
@@ -339,6 +339,8 @@ const SmashFlightOverlay: React.FC<{ burst: SmashBurstState }> = React.memo(({ b
   );
 });
 
+const ZERO_PAIR: [number, number] = [0, 0];
+
 export const GameBoard: React.FC<GameBoardProps> = React.memo(({
   boardRef,
   board,
@@ -371,65 +373,66 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
     [onBoardCellClick]
   );
 
-  const previewSet = useMemo(() => {
-    const set = new Set<number>();
-    if (dragPreview) {
-      const matrix = dragPreview.shape.matrix;
-      for (let dr = 0; dr < matrix.length; dr++) {
-        for (let dc = 0; dc < matrix[0].length; dc++) {
-          if (matrix[dr][dc] === 1) {
-            const rr = dragPreview.row + dr;
-            const cc = dragPreview.col + dc;
-            if (rr >= 0 && rr < BOARD_SIZE && cc >= 0 && cc < BOARD_SIZE) {
-              set.add(rr * BOARD_SIZE + cc);
-            }
+  const [previewLo, previewHi] = useMemo<[number, number]>(() => {
+    if (!dragPreview) return ZERO_PAIR;
+    let lo = 0;
+    let hi = 0;
+    const matrix = dragPreview.shape.matrix;
+    for (let dr = 0; dr < matrix.length; dr++) {
+      for (let dc = 0; dc < matrix[0].length; dc++) {
+        if (matrix[dr][dc] === 1) {
+          const rr = dragPreview.row + dr;
+          const cc = dragPreview.col + dc;
+          if (rr >= 0 && rr < BOARD_SIZE && cc >= 0 && cc < BOARD_SIZE) {
+            const bit = rr * BOARD_SIZE + cc;
+            if (bit < 32) lo |= 1 << bit;
+            else hi |= 1 << (bit - 32);
           }
         }
       }
     }
-    return set;
+    return lo === 0 && hi === 0 ? ZERO_PAIR : [lo, hi];
   }, [dragPreview]);
 
-  const hintSet = useMemo(() => {
-    const set = new Set<number>();
-    if (activeHint && hintShape) {
-      const matrix = hintShape.matrix;
-      for (let dr = 0; dr < matrix.length; dr++) {
-        for (let dc = 0; dc < matrix[0].length; dc++) {
-          if (matrix[dr][dc] === 1) {
-            set.add((activeHint.row + dr) * BOARD_SIZE + (activeHint.col + dc));
-          }
+  const [hintLo, hintHi] = useMemo<[number, number]>(() => {
+    if (!activeHint || !hintShape) return ZERO_PAIR;
+    let lo = 0;
+    let hi = 0;
+    const matrix = hintShape.matrix;
+    for (let dr = 0; dr < matrix.length; dr++) {
+      for (let dc = 0; dc < matrix[0].length; dc++) {
+        if (matrix[dr][dc] === 1) {
+          const bit = (activeHint.row + dr) * BOARD_SIZE + (activeHint.col + dc);
+          if (bit < 32) lo |= 1 << bit;
+          else hi |= 1 << (bit - 32);
         }
       }
     }
-    return set;
+    return lo === 0 && hi === 0 ? ZERO_PAIR : [lo, hi];
   }, [activeHint, hintShape]);
 
-  const willClearRowSet = useMemo(
-    () => new Set(dragPreview?.wouldClearRows ?? []),
-    [dragPreview?.wouldClearRows]
-  );
-  const willClearColSet = useMemo(
-    () => new Set(dragPreview?.wouldClearCols ?? []),
-    [dragPreview?.wouldClearCols]
-  );
-  const clearingRowSet = useMemo(
-    () => new Set(clearingEffect?.rows ?? []),
-    [clearingEffect]
-  );
-  const clearingColSet = useMemo(
-    () => new Set(clearingEffect?.cols ?? []),
-    [clearingEffect]
-  );
+  let willClearRowMask = 0;
+  let willClearColMask = 0;
+  if (dragPreview && dragPreview.isValid) {
+    const wRows = dragPreview.wouldClearRows;
+    for (let i = 0; i < wRows.length; i++) willClearRowMask |= 1 << wRows[i];
+    const wCols = dragPreview.wouldClearCols;
+    for (let i = 0; i < wCols.length; i++) willClearColMask |= 1 << wCols[i];
+  }
+
+  let clearingRowMask = 0;
+  let clearingColMask = 0;
+  if (clearingEffect) {
+    const cRows = clearingEffect.rows;
+    for (let i = 0; i < cRows.length; i++) clearingRowMask |= 1 << cRows[i];
+    const cCols = clearingEffect.cols;
+    for (let i = 0; i < cCols.length; i++) clearingColMask |= 1 << cCols[i];
+  }
 
   const emptyCellBg = bgTheme.emptyCellBg || '#192158';
   const previewValid = dragPreview?.isValid ?? false;
   const previewColor = dragPreview?.color ?? null;
-  const clearingRows = clearingEffect?.rows ?? [];
-  const clearingCols = clearingEffect?.cols ?? [];
   const clearingId = clearingEffect?.id ?? 0;
-
-  const cellPct = 100 / BOARD_SIZE;
 
   return (
     <div
@@ -447,13 +450,22 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
         role="grid"
         aria-label="8 by 8 block puzzle board"
       >
-        {board.map((row, rIdx) =>
-          row.map((cell, cIdx) => {
-            const idx = rIdx * BOARD_SIZE + cIdx;
-            const isPreview = previewSet.has(idx);
-            const isHint = hintSet.has(idx);
-            const inRowClear = clearingRowSet.has(rIdx);
-            const inColClear = clearingColSet.has(cIdx);
+        {board.map((row, rIdx) => {
+          const inRowClear = (clearingRowMask & (1 << rIdx)) !== 0;
+          const willRowClear = (willClearRowMask & (1 << rIdx)) !== 0;
+          const rowOffset = rIdx * BOARD_SIZE;
+
+          return row.map((cell, cIdx) => {
+            const idx = rowOffset + cIdx;
+            const isPreview =
+              idx < 32
+                ? (previewLo & (1 << idx)) !== 0
+                : (previewHi & (1 << (idx - 32))) !== 0;
+            const isHint =
+              idx < 32
+                ? (hintLo & (1 << idx)) !== 0
+                : (hintHi & (1 << (idx - 32))) !== 0;
+            const inColClear = (clearingColMask & (1 << cIdx)) !== 0;
             const clearingColor =
               !cell.filled && (inRowClear || inColClear)
                 ? clearingEffect?.cellColors[idx] ?? null
@@ -462,8 +474,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
               ? Math.min(24, (inRowClear ? cIdx : rIdx) * 2)
               : 0;
             const isWillClear =
-              previewValid &&
-              (willClearRowSet.has(rIdx) || willClearColSet.has(cIdx));
+              previewValid && (willRowClear || (willClearColMask & (1 << cIdx)) !== 0);
 
             return (
               <BoardCell
@@ -486,8 +497,8 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
                 palette={palette}
               />
             );
-          })
-        )}
+          });
+        })}
       </div>
 
       {/* Subtle Placement Sparks */}
@@ -506,7 +517,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
           style={{
             left: `${scorePopup.anchorXPct ?? 50}%`,
             top: `${scorePopup.anchorYPct ?? 50}%`,
-            transform: 'translate(-50%, -50%)',
+            transform: 'translate3d(-50%, -50%, 0)',
           }}
         >
           {scorePopup.praise && (
@@ -527,9 +538,8 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
                   : 'text-2xl sm:text-3xl text-amber-200'
               }`}
               style={{
-                WebkitTextStroke: '1.5px rgba(10, 12, 34, 0.92)',
                 textShadow:
-                  '0 3px 0 rgba(10, 12, 34, 0.98), 0 6px 14px rgba(0, 0, 0, 0.85)',
+                  '0 2px 0 rgba(10,12,34,0.96), 0 -1px 0 rgba(10,12,34,0.85), 1px 0 0 rgba(10,12,34,0.85), -1px 0 0 rgba(10,12,34,0.85), 0 5px 10px rgba(0,0,0,0.75)',
               }}
             >
               {scorePopup.praise}
@@ -543,9 +553,8 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
                 : 'text-3xl sm:text-4xl text-amber-300'
             }`}
             style={{
-              WebkitTextStroke: '1.5px rgba(10, 12, 34, 0.9)',
               textShadow:
-                '0 3px 0 rgba(10, 12, 34, 0.95), 0 6px 12px rgba(0, 0, 0, 0.78)',
+                '0 3px 0 rgba(10,12,34,0.96), 0 -1px 0 rgba(10,12,34,0.8), 1px 0 0 rgba(10,12,34,0.8), -1px 0 0 rgba(10,12,34,0.8), 0 5px 10px rgba(0,0,0,0.7)',
             }}
           >
             {scorePopup.text}

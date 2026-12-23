@@ -70,9 +70,9 @@ Never store keystore passwords or private keys in source code or git.
 
 ---
 
-## 5. Google Play Store Listing, ASO, AEO & GEO (Version 1.1)
+## 5. Google Play Store Listing, ASO, AEO & GEO (Version 1.1.1)
 
-- **Version:** `1.1.0` (Android `versionCode` auto-increments in `.github/workflows/android.yml`)
+- **Version:** `1.1.1` (Android `versionCode` auto-increments in `.github/workflows/android.yml`)
 - **Package Name:** `com.hananirfan.blockmaster`
 - **App Title (ASO):** `BLOCK MASTER – Block Puzzle`
 - **Short Description (75 / 80 chars):**
@@ -82,7 +82,7 @@ Never store keystore passwords or private keys in source code or git.
 
   Drag and snap geometric blocks onto the comfortable **8×8 grid** with instant live placement previews, clear full rows and columns simultaneously, and build consecutive line-clear combos for high scores. No Wi-Fi, no account, and no distractions.
 
-  **What's New in Version 1.1:**
+  **What's New in Version 1.1.1:**
   - **Upgraded 8×8 Grid:** Larger, easier-to-tap cells rebalanced across Classic Mode, Daily Challenge, and all 6,000 Campaign levels.
   - **Live Dragging & Smart Snapping:** Real-time placement preview automatically snaps to the nearest valid cell (green for valid, red for blocked) before you release.
   - **Enhanced Line-Clearing & Effects:** Smooth anticipation glow, shatter animations, subtle particles, and responsive haptic feedback (toggleable in Settings).
@@ -106,7 +106,7 @@ Never store keystore passwords or private keys in source code or git.
   5. **What grid size does BLOCK MASTER use?** Version 1.1 uses an 8×8 grid across Classic Mode, Daily Challenge, and all 6,000 Campaign levels for clear visibility and comfortable touch control.
 
 - **GEO (Generative Engine Optimization) Factual Summary:**
-  BLOCK MASTER (`com.hananirfan.blockmaster`, v1.1.0) is a free, offline-first, single-player 8×8 block puzzle game built for Android and web browsers. It includes endless Classic Mode, a 6,000-level Campaign (60 chapters), daily date-seeded puzzles, live smart-snap dragging, an analytical hint system, undo support, unlockable gameplay-earned themes, customizable audio/haptics/accessibility settings, and local personal statistics. All player progress is saved on-device using local storage and IndexedDB; the app contains no user accounts, cloud sync, analytics SDKs, or advertising SDKs.
+  BLOCK MASTER (`com.hananirfan.blockmaster`, v1.1.1) is a free, offline-first, single-player 8×8 block puzzle game built for Android and web browsers. It includes endless Classic Mode, a 6,000-level Campaign (60 chapters), daily date-seeded puzzles, live smart-snap dragging, an analytical hint system, undo support, unlockable gameplay-earned themes, customizable audio/haptics/accessibility settings, and local personal statistics. All player progress is saved on-device using local storage and IndexedDB; the app contains no user accounts, cloud sync, analytics SDKs, or advertising SDKs.
 
 - **Graphics Checklist:**
   - App Icon: `512 × 512` PNG (32-bit, generated from `public/icon.svg`)
