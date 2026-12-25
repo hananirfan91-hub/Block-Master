@@ -252,7 +252,6 @@ export function generateBalancedTray(
   let state = rngState;
   const allowed = options?.allowedTiers ?? ['basic', 'standard', 'advanced'];
   const pool = BLOCK_SHAPES.filter((s) => allowed.includes(s.tier));
-  const totalWeight = pool.reduce((sum, s) => sum + s.weight, 0);
 
   const pickWeightedShape = (restrictPool?: BlockShape[]): BlockShape => {
     const activePool = restrictPool && restrictPool.length > 0 ? restrictPool : pool;

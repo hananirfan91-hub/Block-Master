@@ -1,4 +1,7 @@
+import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+
+const IS_NATIVE = Capacitor.isNativePlatform();
 
 class HapticsManager {
   private enabled = true;
@@ -7,46 +10,62 @@ class HapticsManager {
     this.enabled = enabled;
   }
 
-  async light(): Promise<void> {
+  light(): void {
     if (!this.enabled) return;
-    try {
-      await Haptics.impact({ style: ImpactStyle.Light });
-    } catch {
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    if (IS_NATIVE) {
+      Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+      return;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
         navigator.vibrate(12);
+      } catch {
+        // Ignore unsupported vibration API
       }
     }
   }
 
-  async medium(): Promise<void> {
+  medium(): void {
     if (!this.enabled) return;
-    try {
-      await Haptics.impact({ style: ImpactStyle.Medium });
-    } catch {
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    if (IS_NATIVE) {
+      Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
+      return;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
         navigator.vibrate(24);
+      } catch {
+        // Ignore unsupported vibration API
       }
     }
   }
 
-  async success(): Promise<void> {
+  success(): void {
     if (!this.enabled) return;
-    try {
-      await Haptics.notification({ type: NotificationType.Success });
-    } catch {
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    if (IS_NATIVE) {
+      Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+      return;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
         navigator.vibrate([18, 30, 28]);
+      } catch {
+        // Ignore unsupported vibration API
       }
     }
   }
 
-  async error(): Promise<void> {
+  error(): void {
     if (!this.enabled) return;
-    try {
-      await Haptics.notification({ type: NotificationType.Error });
-    } catch {
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    if (IS_NATIVE) {
+      Haptics.notification({ type: NotificationType.Error }).catch(() => {});
+      return;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
         navigator.vibrate([30, 30, 30]);
+      } catch {
+        // Ignore unsupported vibration API
       }
     }
   }

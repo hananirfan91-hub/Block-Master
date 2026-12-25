@@ -26,7 +26,6 @@ import {
   canAnyPieceFit,
   canPlacePiece,
   clearCompletedLines,
-  cloneBoard,
   findCompletedLines,
   findCompletedLinesWithPiece,
   findNearestSnapCell,
@@ -215,9 +214,13 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
   const lang = save.settings.language;
   const boardRef = useRef<HTMLDivElement | null>(null);
   const boardRectRef = useRef<DOMRect | null>(null);
+  const dragMetricsRef = useRef<{ gap: number; cellH: number; cellSize: number }>({
+    gap: 3,
+    cellH: 44,
+    cellSize: 36,
+  });
   const dragOverlayRef = useRef<HTMLDivElement | null>(null);
   const activeDragRef = useRef<ActiveDragMutable | null>(null);
-  const latestPointerRef = useRef<{ x: number; y: number } | null>(null);
   const lastSnapRef = useRef<SnapTarget>(null);
   const setDragTargetRef = useRef<React.Dispatch<React.SetStateAction<SnapTarget>>>(
     noopSetDragTarget
@@ -296,7 +299,6 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     cleanupDragListenersRef.current?.();
     cleanupDragListenersRef.current = null;
     activeDragRef.current = null;
-    latestPointerRef.current = null;
     const overlay = dragOverlayRef.current;
     if (overlay) {
       overlay.style.opacity = '0';
@@ -379,6 +381,44 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     };
   }, [cancelActiveDrag]);
 
+  const measureBoardMetrics = useCallback(() => {
+    const el = boardRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    boardRectRef.current = rect;
+    const isSm = window.innerWidth >= 640;
+    const gap = isSm ? 4 : 3;
+    const cellH = rect.height / BOARD_SIZE;
+    const cellSize = Math.max(
+      24,
+      Math.round(((rect.width - gap * (BOARD_SIZE - 1)) / BOARD_SIZE) * 10) / 10
+    );
+    dragMetricsRef.current = { gap, cellH, cellSize };
+    return rect;
+  }, []);
+
+  // Pre-measure board geometry on mount and resize so pointerdown never forces a layout reflow
+  useEffect(() => {
+    measureBoardMetrics();
+    const el = boardRef.current;
+    let ro: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver === 'function') {
+      ro = new ResizeObserver(() => {
+        measureBoardMetrics();
+      });
+      ro.observe(el);
+    }
+    const onResize = () => {
+      measureBoardMetrics();
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', onResize);
+    };
+  }, [measureBoardMetrics, session.startedAt, session.levelId, session.mode]);
+
   const showBanner = useCallback((msg: string) => {
     if (statusBannerTimerRef.current !== null) {
       window.clearTimeout(statusBannerTimerRef.current);
@@ -445,9 +485,9 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       setActiveHint(null);
       setSelectedPieceIdx(null);
 
-      // Save exact snapshot for Undo before applying move
+      // Save immutable snapshot for Undo before applying move (no 64-object clone needed)
       const undoSnapshot = {
-        board: cloneBoard(session.board),
+        board: session.board,
         tray: session.tray.map((p) => ({ ...p })),
         score: session.score,
         linesCleared: session.linesCleared,
@@ -867,14 +907,10 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         // Ignore on platforms where pointer capture throws
       }
 
-      const rect = boardRef.current?.getBoundingClientRect() ?? null;
-      boardRectRef.current = rect;
-      const isSm = window.innerWidth >= 640;
-      const gap = isSm ? 4 : 3;
-      const cellH = rect ? rect.height / BOARD_SIZE : 44;
-      const cellSize = rect
-        ? Math.max(24, Math.round(((rect.width - gap * (BOARD_SIZE - 1)) / BOARD_SIZE) * 10) / 10)
-        : 36;
+      if (!boardRectRef.current) {
+        measureBoardMetrics();
+      }
+      const { gap, cellH, cellSize } = dragMetricsRef.current;
       const touchOffsetY = e.pointerType === 'touch' ? -cellH * 1.65 : 0;
       const shapeRows = piece.shape.matrix.length;
       const shapeCols = piece.shape.matrix[0].length;
@@ -894,7 +930,6 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         captureTarget: captureEl,
       };
       activeDragRef.current = active;
-      latestPointerRef.current = { x: e.clientX, y: e.clientY };
 
       const overlay = dragOverlayRef.current;
       if (overlay) {
@@ -929,7 +964,6 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         if (!currentDrag || ev.pointerId !== currentDrag.pointerId) return;
         ev.preventDefault();
 
-        latestPointerRef.current = { x: ev.clientX, y: ev.clientY };
         applyOverlayTransform(
           ev.clientX,
           ev.clientY,
@@ -952,8 +986,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       };
 
       const handleResize = () => {
-        const nextRect = boardRef.current?.getBoundingClientRect() ?? null;
-        boardRectRef.current = nextRect;
+        const nextRect = measureBoardMetrics();
         const currentDrag = activeDragRef.current;
         if (currentDrag && nextRect && currentDrag.pointerType === 'touch') {
           currentDrag.touchOffsetY = -(nextRect.height / BOARD_SIZE) * 1.65;
@@ -1020,6 +1053,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       cancelActiveDrag,
       applyOverlayTransform,
       getSnappedCellFromPointer,
+      measureBoardMetrics,
     ]
   );
 
@@ -1343,96 +1377,104 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
         )}
       </div>
 
-      {/* Modals */}
-      <PauseModal
-        open={isPaused && !gameOverState.open && !victoryState.open}
-        soundEnabled={save.settings.soundEnabled}
-        language={lang}
-        onResume={() => {
-          soundEngine.playClick();
-          onSetPaused(false);
-        }}
-        onRestart={() => {
-          soundEngine.playClick();
-          onSetPaused(false);
-          onRestartSession();
-        }}
-        onRequestHome={() => {
-          soundEngine.playClick();
-          setConfirmAbandonOpen(true);
-        }}
-        onToggleSound={onToggleSound}
-      />
+      {/* Modals (mounted only when active to avoid idle re-render work during moves & drags) */}
+      {isPaused && !gameOverState.open && !victoryState.open && (
+        <PauseModal
+          open
+          soundEnabled={save.settings.soundEnabled}
+          language={lang}
+          onResume={() => {
+            soundEngine.playClick();
+            onSetPaused(false);
+          }}
+          onRestart={() => {
+            soundEngine.playClick();
+            onSetPaused(false);
+            onRestartSession();
+          }}
+          onRequestHome={() => {
+            soundEngine.playClick();
+            setConfirmAbandonOpen(true);
+          }}
+          onToggleSound={onToggleSound}
+        />
+      )}
 
-      <ConfirmModal
-        open={confirmAbandonOpen}
-        title="Return to Home?"
-        message="Your current board progress is saved automatically. Do you want to leave the active match?"
-        confirmLabel="Go Home"
-        onConfirm={() => {
-          setConfirmAbandonOpen(false);
-          onSetPaused(false);
-          onExitToHome();
-        }}
-        onCancel={() => setConfirmAbandonOpen(false)}
-      />
+      {confirmAbandonOpen && (
+        <ConfirmModal
+          open
+          title="Return to Home?"
+          message="Your current board progress is saved automatically. Do you want to leave the active match?"
+          confirmLabel="Go Home"
+          onConfirm={() => {
+            setConfirmAbandonOpen(false);
+            onSetPaused(false);
+            onExitToHome();
+          }}
+          onCancel={() => setConfirmAbandonOpen(false)}
+        />
+      )}
 
-      <GameOverModal
-        open={gameOverState.open}
-        score={session.score}
-        bestScore={displayBestScore}
-        linesCleared={session.linesCleared}
-        coinsEarned={gameOverState.coinsEarned}
-        isNewRecord={gameOverState.isNewRecord}
-        reasonText={gameOverState.reasonText}
-        language={lang}
-        onRetry={() => {
-          soundEngine.playClick();
-          setGameOverState((prev) => ({ ...prev, open: false }));
-          onRestartSession();
-        }}
-        onHome={() => {
-          soundEngine.playClick();
-          onExitToHome();
-        }}
-      />
+      {gameOverState.open && (
+        <GameOverModal
+          open
+          score={session.score}
+          bestScore={displayBestScore}
+          linesCleared={session.linesCleared}
+          coinsEarned={gameOverState.coinsEarned}
+          isNewRecord={gameOverState.isNewRecord}
+          reasonText={gameOverState.reasonText}
+          language={lang}
+          onRetry={() => {
+            soundEngine.playClick();
+            setGameOverState((prev) => ({ ...prev, open: false }));
+            onRestartSession();
+          }}
+          onHome={() => {
+            soundEngine.playClick();
+            onExitToHome();
+          }}
+        />
+      )}
 
-      <LevelCompleteModal
-        open={victoryState.open}
-        title={
-          session.mode === 'daily'
-            ? 'Daily Challenge Complete!'
-            : `Level ${session.levelId} Complete!`
-        }
-        subtitle={
-          campaignConfig?.objective.description ??
-          dailyConfig?.objective.description ??
-          'Objective Complete!'
-        }
-        stars={victoryState.stars}
-        score={session.score}
-        coinsEarned={victoryState.coinsEarned}
-        xpEarned={victoryState.xpEarned}
-        hasNextLevel={
-          session.mode === 'campaign' &&
-          (session.levelId ?? 6000) < 6000
-        }
-        language={lang}
-        onNextLevel={() => {
-          soundEngine.playClick();
-          setVictoryState((prev) => ({ ...prev, open: false }));
-          if (session.levelId) onNextLevel(session.levelId + 1);
-        }}
-        onReplay={() => {
-          soundEngine.playClick();
-          setVictoryState((prev) => ({ ...prev, open: false }));
-          onRestartSession();
-        }}
-        onHome={() => {
-          soundEngine.playClick();
-          onExitToHome();
-        }}
-      />
+      {victoryState.open && (
+        <LevelCompleteModal
+          open
+          title={
+            session.mode === 'daily'
+              ? 'Daily Challenge Complete!'
+              : `Level ${session.levelId} Complete!`
+          }
+          subtitle={
+            campaignConfig?.objective.description ??
+            dailyConfig?.objective.description ??
+            'Objective Complete!'
+          }
+          stars={victoryState.stars}
+          score={session.score}
+          coinsEarned={victoryState.coinsEarned}
+          xpEarned={victoryState.xpEarned}
+          hasNextLevel={
+            session.mode === 'campaign' &&
+            (session.levelId ?? 6000) < 6000
+          }
+          language={lang}
+          onNextLevel={() => {
+            soundEngine.playClick();
+            setVictoryState((prev) => ({ ...prev, open: false }));
+            if (session.levelId) onNextLevel(session.levelId + 1);
+          }}
+          onReplay={() => {
+            soundEngine.playClick();
+            setVictoryState((prev) => ({ ...prev, open: false }));
+            onRestartSession();
+          }}
+          onHome={() => {
+            soundEngine.playClick();
+            onExitToHome();
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -2,13 +2,17 @@ import { BlockColorId, BlockShape, BoardGrid, PieceInstance } from '../../types/
 
 export const BOARD_SIZE = 8;
 
+const EMPTY_CELL: { filled: boolean; color: BlockColorId | null } = Object.freeze({
+  filled: false,
+  color: null,
+});
+
+const EMPTY_ROW = Object.freeze(
+  Array.from({ length: BOARD_SIZE }, () => EMPTY_CELL)
+) as Array<{ filled: boolean; color: BlockColorId | null }>;
+
 export function createEmptyBoard(): BoardGrid {
-  return Array.from({ length: BOARD_SIZE }, () =>
-    Array.from({ length: BOARD_SIZE }, () => ({
-      filled: false,
-      color: null,
-    }))
-  );
+  return Array.from({ length: BOARD_SIZE }, () => EMPTY_ROW.slice());
 }
 
 export function cloneBoard(board: BoardGrid): BoardGrid {
@@ -133,14 +137,39 @@ export function placePieceOnBoard(
   startCol: number,
   color: BlockColorId
 ): BoardGrid {
-  const next = cloneBoard(board);
-  const rows = shape.matrix.length;
-  const cols = shape.matrix[0].length;
+  const next = board.slice();
+  const matrix = shape.matrix;
+  const rows = matrix.length;
+  const cols = matrix[0].length;
+
+  // Strip stale justPlaced flags only on rows that actually contain one (typically 1-2 rows)
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    const row = board[r];
+    let hasJustPlaced = false;
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      if (row[c].justPlaced) {
+        hasJustPlaced = true;
+        break;
+      }
+    }
+    if (hasJustPlaced) {
+      next[r] = row.map((cell) =>
+        cell.justPlaced ? { filled: cell.filled, color: cell.color } : cell
+      );
+    }
+  }
 
   for (let r = 0; r < rows; r++) {
+    const srcRow = matrix[r];
+    let nextRow: BoardGrid[number] | null = null;
+    const baseRow = next[startRow + r];
     for (let c = 0; c < cols; c++) {
-      if (shape.matrix[r][c] === 1) {
-        next[startRow + r][startCol + c] = {
+      if (srcRow[c] === 1) {
+        if (!nextRow) {
+          nextRow = baseRow === board[startRow + r] ? baseRow.slice() : baseRow;
+          next[startRow + r] = nextRow;
+        }
+        nextRow[startCol + c] = {
           filled: true,
           color,
           justPlaced: true,
@@ -247,7 +276,7 @@ export function clearCompletedLines(
   rows: number[],
   cols: number[]
 ): { nextBoard: BoardGrid; clearedCellCount: number } {
-  const next = cloneBoard(board);
+  const next = board.slice();
   const clearedMask = new Uint8Array(BOARD_SIZE * BOARD_SIZE);
   let clearedCellCount = 0;
 
@@ -260,19 +289,27 @@ export function clearCompletedLines(
         clearedMask[idx] = 1;
         clearedCellCount++;
       }
-      next[r][c] = { filled: false, color: null };
     }
+    next[r] = EMPTY_ROW.slice();
   }
 
-  for (let i = 0; i < cols.length; i++) {
-    const c = cols[i];
+  if (cols.length > 0) {
     for (let r = 0; r < BOARD_SIZE; r++) {
-      const idx = r * BOARD_SIZE + c;
-      if (clearedMask[idx] === 0) {
-        clearedMask[idx] = 1;
-        clearedCellCount++;
+      if (rows.length > 0 && rows.indexOf(r) !== -1) continue;
+      let nextRow: BoardGrid[number] | null = null;
+      for (let i = 0; i < cols.length; i++) {
+        const c = cols[i];
+        const idx = r * BOARD_SIZE + c;
+        if (clearedMask[idx] === 0) {
+          clearedMask[idx] = 1;
+          clearedCellCount++;
+        }
+        if (!nextRow) {
+          nextRow = next[r].slice();
+          next[r] = nextRow;
+        }
+        nextRow[c] = EMPTY_CELL;
       }
-      next[r][c] = { filled: false, color: null };
     }
   }
 

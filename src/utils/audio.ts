@@ -15,6 +15,8 @@ class SoundEngine {
   private bgmAudio: HTMLAudioElement | null = null;
   private unlockBound = false;
   private visibilityBound = false;
+  private unlockCleanup: (() => void) | null = null;
+  private bgmUnlocked = false;
   private lastPlaceMs = 0;
   private lastClearMs = 0;
   private cachedVoice: SpeechSynthesisVoice | null | undefined = undefined;
@@ -24,6 +26,30 @@ class SoundEngine {
     if (typeof window !== 'undefined') {
       this.bindUnlockListeners();
       this.bindVisibilityListener();
+      this.scheduleIdleWarmup();
+    }
+  }
+
+  private scheduleIdleWarmup(): void {
+    const warm = () => {
+      if (typeof window === 'undefined' || this.ctx) return;
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+          this.noiseBuffer = this.createNoiseBuffer(this.ctx);
+        }
+      } catch {
+        // Defer safely until first user gesture
+      }
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(warm, { timeout: 1500 });
+    } else {
+      window.setTimeout(warm, 650);
     }
   }
 
@@ -63,11 +89,18 @@ class SoundEngine {
     if (!this.bgmAudio) {
       const audio = new Audio(BGM_SRC);
       audio.loop = true;
-      audio.preload = 'auto';
+      audio.preload = 'metadata';
       audio.volume = 0.35;
       this.bgmAudio = audio;
     }
     return this.bgmAudio;
+  }
+
+  private removeUnlockListeners(): void {
+    if (this.unlockCleanup) {
+      this.unlockCleanup();
+      this.unlockCleanup = null;
+    }
   }
 
   private bindUnlockListeners(): void {
@@ -81,19 +114,29 @@ class SoundEngine {
       }
       if (this.musicEnabled && document.visibilityState !== 'hidden') {
         this.tryPlayBgm();
+      } else {
+        this.bgmUnlocked = true;
+      }
+      // Detach global capture listeners as soon as AudioContext and BGM are active
+      if ((!ctx || ctx.state === 'running') && this.bgmUnlocked) {
+        this.removeUnlockListeners();
       }
     };
 
-    const events: Array<keyof DocumentEventMap> = [
-      'pointerdown',
-      'touchstart',
-      'mousedown',
-      'keydown',
-      'click',
-    ];
+    const events: Array<keyof DocumentEventMap> =
+      typeof window !== 'undefined' && 'PointerEvent' in window
+        ? ['pointerdown', 'keydown']
+        : ['touchstart', 'mousedown', 'keydown'];
+
     events.forEach((evt) => {
       document.addEventListener(evt, unlock, { capture: true, passive: true });
     });
+
+    this.unlockCleanup = () => {
+      events.forEach((evt) => {
+        document.removeEventListener(evt, unlock, { capture: true });
+      });
+    };
   }
 
   private bindVisibilityListener(): void {
@@ -116,13 +159,23 @@ class SoundEngine {
     }
     const audio = this.getBgmAudio();
     if (!audio) return;
-    if (!audio.paused) return;
+    if (!audio.paused) {
+      this.bgmUnlocked = true;
+      return;
+    }
 
     const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        // Autoplay blocked until first user gesture; unlock listener will retry automatically.
-      });
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          this.bgmUnlocked = true;
+          if (!this.ctx || this.ctx.state === 'running') {
+            this.removeUnlockListeners();
+          }
+        })
+        .catch(() => {
+          // Autoplay blocked until first user gesture; unlock listener will retry automatically.
+        });
     }
   }
 
@@ -190,6 +243,10 @@ class SoundEngine {
 
       osc.connect(gain);
       gain.connect(ctx.destination);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
       osc.start(now);
       osc.stop(now + duration + 0.02);
     } catch {
@@ -229,6 +286,11 @@ class SoundEngine {
       source.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
+      source.onended = () => {
+        source.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      };
       source.start(now);
       source.stop(now + duration + 0.01);
     } catch {

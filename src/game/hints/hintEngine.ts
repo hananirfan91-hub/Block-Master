@@ -81,6 +81,8 @@ export function computeBestHint(
     const piece = tray[pieceIndex];
     if (piece.used) continue;
 
+    const remainingTray = tray.filter((p, idx) => idx !== pieceIndex && !p.used);
+    const hasRemainingTray = remainingTray.length > 0;
     const placements = getValidPlacements(board, piece.shape);
     for (const { row, col } of placements) {
       const placed = placePieceOnBoard(board, piece.shape, row, col, piece.color);
@@ -91,9 +93,8 @@ export function computeBestHint(
           : { nextBoard: placed };
 
       // Check whether remaining unused pieces in tray can still fit after this move
-      const remainingTray = tray.filter((p, idx) => idx !== pieceIndex && !p.used);
       const keepsTrayAlive =
-        remainingTray.length === 0 || canAnyPieceFit(nextBoard, remainingTray);
+        !hasRemainingTray || canAnyPieceFit(nextBoard, remainingTray);
 
       let moveScore = 0;
       moveScore += totalLines * 220;
