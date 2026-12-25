@@ -19,8 +19,12 @@ class SoundEngine {
   private bgmUnlocked = false;
   private lastPlaceMs = 0;
   private lastClearMs = 0;
-  private cachedVoice: SpeechSynthesisVoice | null | undefined = undefined;
-  private pendingPraiseTimer: number | null = null;
+  private cachedVoice: SpeechSynthesisVoice | null = null;
+  private voicesListenerBound = false;
+  private speechUnlocked = false;
+  private activeUtterance: SpeechSynthesisUtterance | null = null;
+  private bgmDuckTimer: number | null = null;
+  private readonly defaultBgmVolume = 0.35;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -90,7 +94,7 @@ class SoundEngine {
       const audio = new Audio(BGM_SRC);
       audio.loop = true;
       audio.preload = 'metadata';
-      audio.volume = 0.35;
+      audio.volume = this.defaultBgmVolume;
       this.bgmAudio = audio;
     }
     return this.bgmAudio;
@@ -112,13 +116,14 @@ class SoundEngine {
       if (ctx && ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
       }
+      this.unlockSpeech();
       if (this.musicEnabled && document.visibilityState !== 'hidden') {
         this.tryPlayBgm();
       } else {
         this.bgmUnlocked = true;
       }
-      // Detach global capture listeners as soon as AudioContext and BGM are active
-      if ((!ctx || ctx.state === 'running') && this.bgmUnlocked) {
+      // Detach global capture listeners as soon as AudioContext, Speech, and BGM are active
+      if ((!ctx || ctx.state === 'running') && this.bgmUnlocked && this.speechUnlocked) {
         this.removeUnlockListeners();
       }
     };
@@ -146,8 +151,20 @@ class SoundEngine {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
         this.pauseBgm();
-      } else if (this.musicEnabled) {
-        this.tryPlayBgm();
+        this.restoreBgmVolume();
+      } else {
+        if (this.musicEnabled) {
+          this.tryPlayBgm();
+        }
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+          } catch {
+            // Ignore on unsupported WebViews
+          }
+        }
       }
     });
   }
@@ -188,10 +205,8 @@ class SoundEngine {
   setSoundEnabled(enabled: boolean): void {
     this.soundEnabled = enabled;
     if (!enabled) {
-      if (this.pendingPraiseTimer !== null && typeof window !== 'undefined') {
-        window.clearTimeout(this.pendingPraiseTimer);
-        this.pendingPraiseTimer = null;
-      }
+      this.activeUtterance = null;
+      this.restoreBgmVolume();
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try {
           window.speechSynthesis.cancel();
@@ -380,60 +395,190 @@ class SoundEngine {
     });
   }
 
-  private resolvePraiseVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
-    if (this.cachedVoice !== undefined) return this.cachedVoice;
-    const voices = synth.getVoices();
-    if (voices.length === 0) {
-      if (typeof synth.addEventListener === 'function') {
-        synth.addEventListener(
-          'voiceschanged',
-          () => {
-            const loaded = synth.getVoices();
-            this.cachedVoice =
-              loaded.find((v) => /^en(-|_)(US|GB)/i.test(v.lang)) ??
-              loaded.find((v) => /^en/i.test(v.lang)) ??
-              null;
-          },
-          { once: true }
-        );
-      }
-      return null;
-    }
-    this.cachedVoice =
-      voices.find((v) => /^en(-|_)(US|GB)/i.test(v.lang)) ??
+  private pickBestVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+    if (!voices || voices.length === 0) return null;
+    // Prefer local (offline-capable) English voices for Android Chrome & TWA reliability
+    return (
+      voices.find((v) => v.localService && /^en(-|_)(US|GB)$/i.test(v.lang)) ??
+      voices.find((v) => v.localService && /^en/i.test(v.lang)) ??
+      voices.find((v) => v.localService && v.default) ??
+      voices.find((v) => /^en(-|_)(US|GB)$/i.test(v.lang)) ??
       voices.find((v) => /^en/i.test(v.lang)) ??
-      null;
-    return this.cachedVoice;
+      voices.find((v) => v.default) ??
+      null
+    );
+  }
+
+  private bindVoicesChanged(synth: SpeechSynthesis): void {
+    if (this.voicesListenerBound) return;
+    this.voicesListenerBound = true;
+    const refresh = () => {
+      try {
+        const list = synth.getVoices();
+        if (list.length > 0) {
+          this.cachedVoice = this.pickBestVoice(list);
+          console.debug(
+            '[BLOCK MASTER Voice] Loaded voices:',
+            list.length,
+            'selected:',
+            this.cachedVoice ? `${this.cachedVoice.name} (${this.cachedVoice.lang}, local=${this.cachedVoice.localService})` : 'system default'
+          );
+        }
+      } catch (err) {
+        console.warn('[BLOCK MASTER Voice] Failed to refresh voices:', err);
+      }
+    };
+    if (typeof synth.addEventListener === 'function') {
+      synth.addEventListener('voiceschanged', refresh);
+    } else if ('onvoiceschanged' in synth) {
+      synth.onvoiceschanged = refresh;
+    }
+  }
+
+  private resolvePraiseVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
+    this.bindVoicesChanged(synth);
+    if (this.cachedVoice) return this.cachedVoice;
+    try {
+      const voices = synth.getVoices();
+      if (voices.length > 0) {
+        this.cachedVoice = this.pickBestVoice(voices);
+        return this.cachedVoice;
+      }
+    } catch (err) {
+      console.warn('[BLOCK MASTER Voice] getVoices() error:', err);
+    }
+    return null;
+  }
+
+  private unlockSpeech(): void {
+    if (this.speechUnlocked) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      this.speechUnlocked = true;
+      console.warn('[BLOCK MASTER Voice] speechSynthesis is unavailable in this browser/WebView.');
+      return;
+    }
+    try {
+      const synth = window.speechSynthesis;
+      this.bindVoicesChanged(synth);
+      this.resolvePraiseVoice(synth);
+      if (synth.paused) {
+        synth.resume();
+      }
+      this.speechUnlocked = true;
+    } catch (err) {
+      console.warn('[BLOCK MASTER Voice] Speech unlock failed:', err);
+    }
+  }
+
+  private duckBgmForVoice(): void {
+    if (typeof window === 'undefined') return;
+    if (this.bgmDuckTimer !== null) {
+      window.clearTimeout(this.bgmDuckTimer);
+      this.bgmDuckTimer = null;
+    }
+    if (this.bgmAudio && !this.bgmAudio.paused) {
+      this.bgmAudio.volume = 0.12;
+    }
+    // Safety restore in case a mobile WebView omits utterance onend
+    this.bgmDuckTimer = window.setTimeout(() => {
+      this.bgmDuckTimer = null;
+      this.restoreBgmVolume();
+    }, 2400);
+  }
+
+  private restoreBgmVolume(): void {
+    if (typeof window !== 'undefined' && this.bgmDuckTimer !== null) {
+      window.clearTimeout(this.bgmDuckTimer);
+      this.bgmDuckTimer = null;
+    }
+    if (this.bgmAudio) {
+      this.bgmAudio.volume = this.defaultBgmVolume;
+    }
+  }
+
+  private dispatchUtterance(
+    synth: SpeechSynthesis,
+    word: string,
+    voice: SpeechSynthesisVoice | null,
+    isRetry: boolean
+  ): void {
+    const utterance = new SpeechSynthesisUtterance(word);
+    if (voice) {
+      utterance.voice = voice;
+    }
+    utterance.lang = voice?.lang ?? 'en-US';
+    utterance.rate = 1.05;
+    utterance.pitch = 1.1;
+    utterance.volume = 1.0;
+
+    // Keep strong reference to prevent Android Chrome GC from dropping audio mid-queue
+    this.activeUtterance = utterance;
+
+    utterance.onstart = () => {
+      console.debug('[BLOCK MASTER Voice] Speaking:', word);
+    };
+
+    utterance.onend = () => {
+      if (this.activeUtterance === utterance) {
+        this.activeUtterance = null;
+        this.restoreBgmVolume();
+      }
+    };
+
+    utterance.onerror = (event) => {
+      const errCode = event?.error ?? 'unknown';
+      if (errCode === 'canceled' || errCode === 'interrupted') {
+        if (this.activeUtterance === utterance) {
+          this.activeUtterance = null;
+          this.restoreBgmVolume();
+        }
+        return;
+      }
+      console.warn('[BLOCK MASTER Voice] Playback error:', errCode, 'word:', word, 'retry:', isRetry);
+      if (this.activeUtterance === utterance) {
+        this.activeUtterance = null;
+      }
+      // If a pinned voice fails offline on Android, retry once using the system default voice
+      if (!isRetry && voice) {
+        try {
+          if (synth.paused) synth.resume();
+          this.dispatchUtterance(synth, word, null, true);
+          return;
+        } catch (retryErr) {
+          console.warn('[BLOCK MASTER Voice] Retry failed:', retryErr);
+        }
+      }
+      this.restoreBgmVolume();
+    };
+
+    synth.speak(utterance);
   }
 
   speakPraise(word: string): void {
     if (!this.soundEnabled || !word) return;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-
-    if (this.pendingPraiseTimer !== null) {
-      window.clearTimeout(this.pendingPraiseTimer);
-      this.pendingPraiseTimer = null;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      console.warn('[BLOCK MASTER Voice] speechSynthesis unavailable; skipping voice for:', word);
+      return;
     }
 
-    // Defer slightly so React paints the cleared board, butterflies, and praise text on frame 0
-    this.pendingPraiseTimer = window.setTimeout(() => {
-      this.pendingPraiseTimer = null;
-      if (!this.soundEnabled) return;
-      try {
-        const synth = window.speechSynthesis;
-        synth.cancel();
-        const utterance = new SpeechSynthesisUtterance(word);
-        const preferred = this.resolvePraiseVoice(synth);
-        if (preferred) utterance.voice = preferred;
-        utterance.lang = preferred?.lang ?? 'en-US';
-        utterance.rate = 1.1;
-        utterance.pitch = 1.14;
-        utterance.volume = 0.92;
-        synth.speak(utterance);
-      } catch {
-        // Gracefully skip on WebViews without speech synthesis support
+    // IMPORTANT: Run synchronously inside the pointerup/tap user gesture so Android Chrome & TWA
+    // do not drop speech due to missing transient user activation.
+    try {
+      const synth = window.speechSynthesis;
+      if (synth.paused) {
+        synth.resume();
       }
-    }, 40);
+      // Only cancel when actually speaking/pending to avoid Chromium's empty-cancel silent bug
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+      }
+      this.duckBgmForVoice();
+      const preferred = this.resolvePraiseVoice(synth);
+      this.dispatchUtterance(synth, word, preferred, false);
+    } catch (err) {
+      this.restoreBgmVolume();
+      console.warn('[BLOCK MASTER Voice] Exception while speaking praise:', err);
+    }
   }
 
   playGameOver(): void {

@@ -436,7 +436,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
 
   return (
     <div
-      className="relative w-full max-w-[400px] sm:max-w-[436px] aspect-square mx-auto p-1.5 sm:p-2 rounded-2xl select-none touch-none"
+      className="relative z-10 w-full max-w-[400px] sm:max-w-[436px] aspect-square mx-auto p-1.5 sm:p-2 rounded-2xl select-none touch-none"
       style={{
         background: bgTheme.boardBg,
         border: `2px solid ${bgTheme.borderGlow}`,

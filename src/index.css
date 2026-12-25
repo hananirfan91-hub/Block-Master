@@ -407,6 +407,18 @@
   }
 }
 
+@keyframes bm-snow-fall {
+  0% {
+    transform: translate3d(0, -16px, 0);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 16px), 52vh, 0);
+  }
+  100% {
+    transform: translate3d(calc(var(--snow-drift, 16px) * -0.4), 104vh, 0);
+  }
+}
+
 @keyframes bm-twinkle {
   0%, 100% {
     opacity: 0.2;
@@ -547,6 +559,13 @@
   animation: bm-float-drift-b 14s ease-in-out infinite;
 }
 
+.animate-bm-snow {
+  will-change: transform;
+  animation-name: bm-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
 .animate-bm-twinkle {
   will-change: transform, opacity;
   animation: bm-twinkle 3.4s ease-in-out infinite;
@@ -581,6 +600,7 @@
   .animate-hint-pulse,
   .animate-bm-drift-a,
   .animate-bm-drift-b,
+  .animate-bm-snow,
   .animate-bm-twinkle,
   .animate-bm-celebrate,
   .animate-bm-star-pop {
