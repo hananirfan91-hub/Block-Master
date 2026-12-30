@@ -18,10 +18,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-android:
     name: Build BLOCK MASTER APK & AAB
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -31,6 +36,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24'
+          cache: 'npm'
 
       # Capacitor 9 (@capacitor/android 9.0.0) & AGP 9.4.1 require Java 21 (JDK 17 cannot compile JavaVersion.VERSION_21)
       - name: Set up Java JDK 21
@@ -39,38 +45,50 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Accept Android SDK licenses
+      - name: Ensure Android SDK licenses are accepted
+        timeout-minutes: 2
         run: |
-          SDK_MANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ -f "$SDK_DIR/licenses/android-sdk-license" ]; then
+            echo "Android SDK licenses already present — skipping sdkmanager."
+            exit 0
+          fi
+          SDK_MANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
           if [ -x "$SDK_MANAGER" ]; then
-            yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
+            timeout 60 bash -c "yes | \"$SDK_MANAGER\" --licenses" || true
           elif command -v sdkmanager >/dev/null 2>&1; then
-            yes | sdkmanager --licenses > /dev/null 2>&1 || true
+            timeout 60 bash -c "yes | sdkmanager --licenses" || true
           fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Install dependencies
+        timeout-minutes: 5
         run: |
           if [ -f package-lock.json ]; then
-            npm ci --legacy-peer-deps
+            npm ci --legacy-peer-deps --no-audit --no-fund
           else
-            npm install --legacy-peer-deps
+            npm install --legacy-peer-deps --no-audit --no-fund
           fi
 
       - name: Type-check and build web application
+        timeout-minutes: 5
         run: |
           npm run lint
           npm run build
 
       - name: Generate Android project if missing
+        timeout-minutes: 3
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
 
       - name: Sync Capacitor Android project
+        timeout-minutes: 3
         run: npx cap sync android
 
       - name: Set Android versionCode and versionName
@@ -106,19 +124,6 @@ jobs:
           echo "Configured Android release versionCode=$TARGET_CODE versionName=$TARGET_NAME"
           grep -E "versionCode|versionName" android/app/build.gradle
 
-      - name: Build Debug APK with Gradle
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: block-master-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
       - name: Check signing secrets for Release AAB
         id: signing_check
         env:
@@ -136,6 +141,7 @@ jobs:
 
       - name: Prepare release signing keystore and Gradle signing config
         if: steps.signing_check.outputs.enabled == 'true'
+        timeout-minutes: 2
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -181,21 +187,43 @@ jobs:
           EOF
           fi
 
-      - name: Build Signed Release AAB with Gradle
-        if: steps.signing_check.outputs.enabled == 'true'
+      - name: Build Android Debug APK & Signed Release AAB
         working-directory: android
+        timeout-minutes: 15
         env:
+          SIGNING_ENABLED: ${{ steps.signing_check.outputs.enabled }}
           RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew bundleRelease --no-daemon --stacktrace
-          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+          chmod +x gradlew
+          touch gradle.properties
+          sed -i '/^org\.gradle\.jvmargs=/d;/^org\.gradle\.workers\.max=/d;/^org\.gradle\.parallel=/d;/^org\.gradle\.daemon=/d' gradle.properties
+          cat << 'EOF' >> gradle.properties
+          org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8
+          org.gradle.workers.max=2
+          org.gradle.parallel=true
+          org.gradle.daemon=false
+          EOF
+          if [ "$SIGNING_ENABLED" = "true" ]; then
+            ./gradlew assembleDebug bundleRelease --no-daemon --build-cache --console=plain --stacktrace
+            jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+          else
+            ./gradlew assembleDebug --no-daemon --build-cache --console=plain --stacktrace
+          fi
 
       - name: Clean up temporary signing files
         if: always()
         run: rm -f "$RUNNER_TEMP/release-keystore.jks"
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: block-master-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload Signed Release AAB artifact
         if: steps.signing_check.outputs.enabled == 'true'
@@ -204,3 +232,4 @@ jobs:
           name: BLOCK-MASTER-AAB
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+          retention-days: 14
