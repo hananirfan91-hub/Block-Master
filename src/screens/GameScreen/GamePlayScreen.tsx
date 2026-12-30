@@ -1100,6 +1100,18 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
     showBanner(hint.reason);
   };
 
+  const handleTrayPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const slot = (e.target as HTMLElement | null)?.closest('[data-tray-idx]');
+      if (!slot) return;
+      const idx = Number(slot.getAttribute('data-tray-idx'));
+      if (Number.isInteger(idx)) {
+        startPieceDrag(idx, e);
+      }
+    },
+    [startPieceDrag]
+  );
+
   const handleBoardCellTap = useCallback((row: number, col: number) => {
     const idx = selectedPieceIdxRef.current;
     if (idx === null) return;
@@ -1274,7 +1286,10 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
       </div>
 
       {/* 3-Piece Tray matching Reference #2 */}
-      <div className="w-full max-w-[440px] mt-2 rounded-2xl bg-[#101542]/95 border border-indigo-400/30 px-3 py-2.5 grid grid-cols-3 gap-2 items-center justify-items-center min-h-[86px] sm:min-h-[96px] shrink-0 shadow-inner">
+      <div
+        onPointerDown={handleTrayPointerDown}
+        className="w-full max-w-[440px] mt-2 rounded-2xl bg-[#101542]/95 border border-indigo-400/30 px-3 py-2.5 grid grid-cols-3 gap-2 items-center justify-items-center min-h-[86px] sm:min-h-[96px] shrink-0 shadow-inner touch-none select-none"
+      >
         {session.tray.map((piece, idx) => {
           const isBeingDragged = drag?.pieceIndex === idx;
           const isSelected = selectedPieceIdx === idx;
@@ -1288,7 +1303,7 @@ export const GamePlayScreen: React.FC<GamePlayScreenProps> = ({
           return (
             <div
               key={`tray_${idx}_${piece.uid}`}
-              onPointerDown={(e) => startPieceDrag(idx, e)}
+              data-tray-idx={idx}
               className={`w-full h-[70px] sm:h-[78px] rounded-xl flex items-center justify-center touch-none cursor-grab active:cursor-grabbing ${
                 piece.used
                   ? 'opacity-0 pointer-events-none'

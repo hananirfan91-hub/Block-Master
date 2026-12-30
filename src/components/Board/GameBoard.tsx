@@ -81,6 +81,8 @@ interface BoardCellProps {
   isHint: boolean;
   hintColor: BlockColorId | null;
   emptyCellBg: string;
+  fillBg: string | null;
+  smashBg: string | null;
   palette: ReturnType<typeof getBlockPalette>;
 }
 
@@ -100,14 +102,15 @@ const BoardCell: React.FC<BoardCellProps> = React.memo(({
   isHint,
   hintColor,
   emptyCellBg,
+  fillBg,
+  smashBg,
   palette,
 }) => {
   let bgStyle: string = emptyCellBg;
   let extraClass = '';
 
-  if (filled && color) {
-    const tone = palette[color];
-    bgStyle = `linear-gradient(160deg, ${tone.light} 0%, ${tone.main} 46%, ${tone.dark} 100%)`;
+  if (filled && color && fillBg) {
+    bgStyle = fillBg;
     extraClass = 'bm-block-bevel';
     if (justPlaced) extraClass += ' animate-place-pop';
     if (isWillClear) extraClass += ' ring-2 ring-amber-200 opacity-95';
@@ -128,8 +131,6 @@ const BoardCell: React.FC<BoardCellProps> = React.memo(({
     extraClass = 'bm-empty-cell';
   }
 
-  const smashTone = !filled && clearingColor ? palette[clearingColor] : null;
-
   return (
     <button
       type="button"
@@ -139,12 +140,12 @@ const BoardCell: React.FC<BoardCellProps> = React.memo(({
       style={{ background: bgStyle }}
       aria-label={`Row ${row + 1} Column ${col + 1}${filled ? ' occupied' : ' empty'}`}
     >
-      {smashTone && (
+      {smashBg && !filled && clearingColor && (
         <span
           key={`smash_${clearingId}`}
           className="pointer-events-none absolute inset-0 z-10 rounded-[7px] sm:rounded-[8px] bm-block-bevel animate-clear-flash"
           style={{
-            background: `linear-gradient(160deg, #ffffff 0%, ${smashTone.light} 35%, ${smashTone.main} 100%)`,
+            background: smashBg,
             animationDelay: `${clearingDelayMs}ms`,
           }}
         />
@@ -358,6 +359,16 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
 }) => {
   const palette = useMemo(() => getBlockPalette(blockThemeId), [blockThemeId]);
   const bgTheme = useMemo(() => getBackgroundTheme(bgThemeId), [bgThemeId]);
+  const { fillGradients, smashGradients } = useMemo(() => {
+    const fill = {} as Record<BlockColorId, string>;
+    const smash = {} as Record<BlockColorId, string>;
+    (Object.keys(palette) as BlockColorId[]).forEach((key) => {
+      const tone = palette[key];
+      fill[key] = `linear-gradient(160deg, ${tone.light} 0%, ${tone.main} 46%, ${tone.dark} 100%)`;
+      smash[key] = `linear-gradient(160deg, #ffffff 0%, ${tone.light} 35%, ${tone.main} 100%)`;
+    });
+    return { fillGradients: fill, smashGradients: smash };
+  }, [palette]);
 
   const handleGridClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -494,6 +505,8 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(({
                 isHint={isHint}
                 hintColor={hintColor}
                 emptyCellBg={emptyCellBg}
+                fillBg={cell.filled && cell.color ? fillGradients[cell.color] : null}
+                smashBg={clearingColor ? smashGradients[clearingColor] : null}
                 palette={palette}
               />
             );

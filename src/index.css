@@ -456,6 +456,70 @@
   }
 }
 
+@keyframes bm-ny-backdrop-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes bm-ny-backdrop-out {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes bm-ny-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale3d(0.88, 0.88, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes bm-ny-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale3d(0.92, 0.92, 1);
+  }
+}
+
+@keyframes bm-ny-firework {
+  0% {
+    transform: rotate(var(--fw-rot, 0deg)) translate3d(0, 0, 0) scale3d(0.5, 0.5, 1);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  72% {
+    transform: rotate(var(--fw-rot, 0deg)) translate3d(0, -48px, 0) scale3d(1.1, 1.1, 1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: rotate(var(--fw-rot, 0deg)) translate3d(0, -64px, 0) scale3d(0.25, 0.25, 1);
+    opacity: 0;
+  }
+}
+
+@keyframes bm-ny-confetti {
+  0% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--conf-drift, 16px), 105vh, 0) rotate(var(--conf-rot, 220deg));
+    opacity: 0;
+  }
+}
+
 .bm-drag-overlay {
   will-change: transform;
   backface-visibility: hidden;
@@ -581,6 +645,59 @@
   animation: bm-star-pop 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.animate-bm-ny-backdrop-in {
+  animation: bm-ny-backdrop-in 240ms ease-out forwards;
+}
+
+.animate-bm-ny-backdrop-out {
+  animation: bm-ny-backdrop-out 180ms ease-in forwards;
+}
+
+.animate-bm-ny-in {
+  will-change: transform, opacity;
+  animation: bm-ny-in 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-bm-ny-out {
+  will-change: transform, opacity;
+  animation: bm-ny-out 185ms ease-in forwards;
+}
+
+.animate-bm-ny-firework {
+  will-change: transform, opacity;
+  animation: bm-ny-firework 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-bm-ny-confetti {
+  will-change: transform, opacity;
+  animation-name: bm-ny-confetti;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes bm-mini-firework {
+  0% {
+    transform: rotate(var(--fw-rot, 0deg)) translate3d(0, 0, 0) scale3d(0.45, 0.45, 1);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  70% {
+    transform: rotate(var(--fw-rot, 0deg)) translate3d(0, -16px, 0) scale3d(1, 1, 1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: rotate(var(--fw-rot, 0deg)) translate3d(0, -22px, 0) scale3d(0.2, 0.2, 1);
+    opacity: 0;
+  }
+}
+
+.animate-bm-mini-firework {
+  will-change: transform, opacity;
+  animation: bm-mini-firework 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-clear-flash,
   .animate-smash-overlay,
@@ -603,7 +720,12 @@
   .animate-bm-snow,
   .animate-bm-twinkle,
   .animate-bm-celebrate,
-  .animate-bm-star-pop {
+  .animate-bm-star-pop,
+  .animate-bm-ny-in,
+  .animate-bm-ny-out,
+  .animate-bm-ny-firework,
+  .animate-bm-ny-confetti,
+  .animate-bm-mini-firework {
     animation: none !important;
   }
   .animate-float-score {

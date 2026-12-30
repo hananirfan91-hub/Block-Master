@@ -395,6 +395,22 @@ class SoundEngine {
     });
   }
 
+  playNewYearChime(): void {
+    if (!this.soundEnabled) return;
+    const notes: Array<[number, number, OscillatorType, number]> = [
+      [523.25, 0.0, 'triangle', 0.11],
+      [659.25, 0.08, 'sine', 0.12],
+      [783.99, 0.16, 'triangle', 0.13],
+      [987.77, 0.24, 'sine', 0.12],
+      [1046.5, 0.34, 'triangle', 0.14],
+      [1318.5, 0.44, 'sine', 0.11],
+    ];
+    for (let i = 0; i < notes.length; i++) {
+      const [freq, delay, type, vol] = notes[i];
+      this.playTone(freq, 0.42, type, vol, delay, undefined, 0.01);
+    }
+  }
+
   private pickBestVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
     if (!voices || voices.length === 0) return null;
     // Prefer local (offline-capable) English voices for Android Chrome & TWA reliability

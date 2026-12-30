@@ -224,6 +224,23 @@ export const FloatingBlocksBackdrop: React.FC<{ paused?: boolean }> = React.memo
             className="absolute bottom-[10%] left-[48%] w-1.5 h-1.5 rounded-full bg-amber-200/60 animate-bm-twinkle"
             style={{ animationDelay: '-0.8s' }}
           />
+          {/* Occasional subtle winter sparkles (GPU opacity/transform only, strictly behind UI) */}
+          <span
+            className="absolute top-[16%] left-[31%] w-1.5 h-1.5 rotate-45 bg-sky-100/70 animate-bm-twinkle"
+            style={{ animationDuration: '4.6s', animationDelay: '-1.9s' }}
+          />
+          <span
+            className="absolute top-[29%] right-[12%] w-2 h-2 rotate-45 bg-white/65 animate-bm-twinkle"
+            style={{ animationDuration: '5.2s', animationDelay: '-3.1s' }}
+          />
+          <span
+            className="absolute top-[56%] left-[9%] w-1.5 h-1.5 rotate-45 bg-sky-200/60 animate-bm-twinkle"
+            style={{ animationDuration: '4.9s', animationDelay: '-0.6s' }}
+          />
+          <span
+            className="absolute bottom-[24%] right-[14%] w-1.5 h-1.5 rotate-45 bg-amber-200/65 animate-bm-twinkle"
+            style={{ animationDuration: '5.4s', animationDelay: '-2.7s' }}
+          />
         </>
       )}
     </div>

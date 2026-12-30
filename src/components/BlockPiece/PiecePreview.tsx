@@ -11,6 +11,22 @@ interface PiecePreviewProps {
   dimmed?: boolean;
 }
 
+const GRADIENT_CACHE = new Map<string, string>();
+
+function getCachedGradient(
+  themeId: string,
+  color: BlockColorId,
+  tone: { light: string; main: string; dark: string }
+): string {
+  const key = `${themeId}:${color}`;
+  let cached = GRADIENT_CACHE.get(key);
+  if (!cached) {
+    cached = `linear-gradient(160deg, ${tone.light} 0%, ${tone.main} 46%, ${tone.dark} 100%)`;
+    GRADIENT_CACHE.set(key, cached);
+  }
+  return cached;
+}
+
 export const PiecePreview: React.FC<PiecePreviewProps> = React.memo(({
   shape,
   color,
@@ -20,7 +36,10 @@ export const PiecePreview: React.FC<PiecePreviewProps> = React.memo(({
   dimmed = false,
 }) => {
   const palette = useMemo(() => getBlockPalette(blockThemeId), [blockThemeId]);
-  const tone = palette[color];
+  const bgGradient = useMemo(
+    () => getCachedGradient(blockThemeId, color, palette[color]),
+    [blockThemeId, color, palette]
+  );
   const rows = shape.matrix.length;
   const cols = shape.matrix[0].length;
 
@@ -46,7 +65,7 @@ export const PiecePreview: React.FC<PiecePreviewProps> = React.memo(({
               style={{
                 width: `${cellSize}px`,
                 height: `${cellSize}px`,
-                background: `linear-gradient(160deg, ${tone.light} 0%, ${tone.main} 46%, ${tone.dark} 100%)`,
+                background: bgGradient,
               }}
             />
           ) : (

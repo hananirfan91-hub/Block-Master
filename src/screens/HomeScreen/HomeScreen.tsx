@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Award,
   Calendar,
@@ -8,6 +8,8 @@ import {
   Palette,
   Play,
   Settings,
+  Snowflake,
+  Sparkles,
   Trophy,
 } from 'lucide-react';
 import { BlockMasterLogo } from '../../components/Branding/BlockMasterLogo';
@@ -37,6 +39,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const todayKey = getLocalDateKey();
   const dailyDone = Boolean(save.dailyCompletedDates[todayKey]);
   const hasActiveSession = Boolean(save.activeSession);
+  const showNewYear2027 = useMemo(
+    () => Date.now() <= new Date(2027, 0, 7, 23, 59, 59, 999).getTime(),
+    []
+  );
 
   return (
     <div className="h-full w-full flex flex-col items-center justify-between px-4 py-4 sm:py-6 overflow-y-auto bm-scroll">
@@ -76,8 +82,81 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </header>
 
       {/* Center Hero Logo & Mode Actions */}
-      <main className="w-full max-w-[420px] flex-1 flex flex-col items-center justify-center py-3 gap-4">
-        <BlockMasterLogo showTagline />
+      <main className="w-full max-w-[420px] flex-1 flex flex-col items-center justify-center py-3 gap-3.5">
+        <div className="relative flex flex-col items-center w-full">
+          {/* Small subtle snowflake decorations tucked into open corners beside the logo */}
+          <Snowflake
+            className="pointer-events-none absolute top-2 left-5 w-3.5 h-3.5 text-sky-200/45 animate-bm-twinkle"
+            style={{ animationDuration: '4.8s', animationDelay: '-0.8s' }}
+            aria-hidden="true"
+          />
+          <Snowflake
+            className="pointer-events-none absolute top-7 right-6 w-3 h-3 text-white/40 animate-bm-twinkle"
+            style={{ animationDuration: '5.5s', animationDelay: '-2.2s' }}
+            aria-hidden="true"
+          />
+          <Snowflake
+            className="pointer-events-none absolute bottom-10 left-10 w-2.5 h-2.5 text-sky-100/35"
+            aria-hidden="true"
+          />
+          <BlockMasterLogo showTagline />
+        </div>
+
+        {/* Compact New Year 2027 Announcement (purple, blue & gold matching existing identity) */}
+        {showNewYear2027 && (
+          <div
+            className="relative w-full max-w-[330px] rounded-xl border border-amber-300/45 px-3.5 py-2 flex items-center justify-center overflow-hidden shrink-0"
+            style={{
+              background:
+                'linear-gradient(135deg, rgba(46,20,104,0.88) 0%, rgba(20,32,96,0.9) 55%, rgba(18,22,70,0.92) 100%)',
+              boxShadow: 'inset 0 1px 0 rgba(254,240,138,0.22), 0 4px 14px rgba(10,12,42,0.45)',
+            }}
+          >
+            {/* Mini golden firework sparkles flanking the announcement */}
+            <span
+              className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 w-1 h-1"
+              aria-hidden="true"
+            >
+              {[0, 72, 144, 216, 288].map((angle) => (
+                <span
+                  key={`hl_${angle}`}
+                  className="absolute left-0 top-0 block w-1 h-1 rounded-full bg-amber-300/90 animate-bm-mini-firework"
+                  style={{
+                    ['--fw-rot' as string]: `${angle}deg`,
+                  }}
+                />
+              ))}
+            </span>
+            <span
+              className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 w-1 h-1"
+              aria-hidden="true"
+            >
+              {[36, 108, 180, 252, 324].map((angle) => (
+                <span
+                  key={`hr_${angle}`}
+                  className="absolute left-0 top-0 block w-1 h-1 rounded-full bg-amber-200/90 animate-bm-mini-firework"
+                  style={{
+                    animationDelay: '1.3s',
+                    ['--fw-rot' as string]: `${angle}deg`,
+                  }}
+                />
+              ))}
+            </span>
+
+            <div className="relative flex flex-col items-center text-center leading-tight px-5">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                <span className="font-display font-extrabold text-[13px] sm:text-sm tracking-wide bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500 bg-clip-text text-transparent">
+                  Happy New Year 2027!
+                </span>
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+              </div>
+              <span className="text-[11px] font-medium text-indigo-100/90 mt-0.5">
+                New Year, New Challenges, New Records!
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Player Level & XP Compact Progress Bar */}
         <div className="w-full max-w-[300px] flex flex-col gap-1">

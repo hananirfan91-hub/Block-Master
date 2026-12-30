@@ -16,6 +16,11 @@ import {
   FloatingBlocksBackdrop,
 } from './components/Branding/BlockMasterLogo';
 import { ConfirmModal } from './components/Modals/ConfirmModal';
+import {
+  markNewYear2027PopupSeen,
+  NewYear2027Modal,
+  shouldShowNewYear2027Popup,
+} from './components/Modals/NewYear2027Modal';
 import { createEmptyBoard } from './game/board/boardLogic';
 import { createInitialDailySession, getLocalDateKey } from './game/levels/dailyChallenge';
 import { createInitialCampaignSession } from './game/levels/levelGenerator';
@@ -83,6 +88,7 @@ export default function App() {
   );
   const [isPaused, setIsPaused] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [newYearOpen, setNewYearOpen] = useState(false);
   const [achievementToast, setAchievementToast] = useState<string | null>(null);
 
   // Hydrate persistent state from IndexedDB / localStorage on startup
@@ -180,6 +186,12 @@ export default function App() {
     const listenerPromise = CapApp.addListener('backButton', () => {
       if (screen === 'splash') return;
 
+      if (newYearOpen) {
+        markNewYear2027PopupSeen();
+        setNewYearOpen(false);
+        return;
+      }
+
       if (screen === 'classic' || screen === 'level') {
         setIsPaused((prev) => !prev);
         return;
@@ -206,7 +218,7 @@ export default function App() {
     return () => {
       listenerPromise.then((handle) => handle.remove()).catch(() => {});
     };
-  }, [screen, prevScreen]);
+  }, [screen, prevScreen, newYearOpen]);
 
   const commitSaveWithAchievements = useCallback((next: PersistedSaveData) => {
     const { newlyUnlockedIds, bonusCoins } = evaluateNewAchievements(next);
@@ -493,7 +505,29 @@ export default function App() {
     setScreen('home');
   };
 
-  const handleSplashFinish = useCallback(() => setScreen('home'), []);
+  const handleSplashFinish = useCallback(() => {
+    setScreen('home');
+    if (shouldShowNewYear2027Popup()) {
+      setNewYearOpen(true);
+    }
+  }, []);
+
+  const handleNewYearPlay = useCallback(() => {
+    markNewYear2027PopupSeen();
+    setNewYearOpen(false);
+    const currentSave = latestSaveRef.current;
+    if (currentSave.activeSession) {
+      setActiveSession(currentSave.activeSession);
+      setIsPaused(false);
+      setScreen(currentSave.activeSession.mode === 'campaign' ? 'level' : 'classic');
+      return;
+    }
+    const fresh = createClassicSession(currentSave.stats.classicBestScore);
+    setActiveSession(fresh);
+    setIsPaused(false);
+    setSave((prev) => ({ ...prev, activeSession: fresh }));
+    setScreen('classic');
+  }, []);
 
   const handleExitToHome = useCallback(() => {
     setIsPaused(false);
@@ -735,6 +769,11 @@ export default function App() {
           <Award className="w-4 h-4 shrink-0" />
           <span>{achievementToast}</span>
         </div>
+      )}
+
+      {/* Seasonal New Year 2027 Celebration Popup (once per player, expires after Jan 7, 2027) */}
+      {newYearOpen && (
+        <NewYear2027Modal open={newYearOpen} onPlay={handleNewYearPlay} />
       )}
 
       {/* Android Exit Confirmation */}
