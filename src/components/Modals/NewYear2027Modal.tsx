@@ -1,21 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Play, Sparkles } from 'lucide-react';
+import { Play, Sparkles, X } from 'lucide-react';
 import { soundEngine } from '../../utils/audio';
 
 export const NEW_YEAR_2027_STORAGE_KEY = 'bm_new_year_2027_seen';
 
 /**
- * Returns true only through January 7, 2027 (end of day local time)
- * and only if the player has not already seen the celebration popup.
+ * Returns true through January 7, 2027 (end of day local time)
+ * so the celebration popup appears whenever the game opens during the season.
  */
 export function shouldShowNewYear2027Popup(now: Date = new Date()): boolean {
   const expiry = new Date(2027, 0, 7, 23, 59, 59, 999);
-  if (now.getTime() > expiry.getTime()) return false;
-  try {
-    return window.localStorage.getItem(NEW_YEAR_2027_STORAGE_KEY) !== '1';
-  } catch {
-    return false;
-  }
+  return now.getTime() <= expiry.getTime();
 }
 
 export function markNewYear2027PopupSeen(): void {
@@ -29,6 +24,7 @@ export function markNewYear2027PopupSeen(): void {
 interface NewYear2027ModalProps {
   open: boolean;
   onPlay: () => void;
+  onClose?: () => void;
 }
 
 const FIREWORK_BURSTS: ReadonlyArray<{
@@ -70,7 +66,11 @@ const CONFETTI_PIECES: ReadonlyArray<{
   { left: '94%', top: '-6%', color: '#fde68a', w: 6, h: 4, delay: '-1.1s', duration: '3.9s', drift: '-16px', rot: '-210deg' },
 ];
 
-export const NewYear2027Modal: React.FC<NewYear2027ModalProps> = ({ open, onPlay }) => {
+export const NewYear2027Modal: React.FC<NewYear2027ModalProps> = ({
+  open,
+  onPlay,
+  onClose,
+}) => {
   const [closing, setClosing] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
   const playedChimeRef = useRef(false);
@@ -103,6 +103,20 @@ export const NewYear2027Modal: React.FC<NewYear2027ModalProps> = ({ open, onPlay
       onPlay();
     }, 185);
   }, [closing, onPlay]);
+
+  const handleClose = useCallback(() => {
+    if (closing) return;
+    soundEngine.playClick();
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      if (onClose) {
+        onClose();
+      } else {
+        onPlay();
+      }
+    }, 185);
+  }, [closing, onClose, onPlay]);
 
   if (!open) return null;
 
@@ -181,6 +195,19 @@ export const NewYear2027Modal: React.FC<NewYear2027ModalProps> = ({ open, onPlay
           }}
           aria-hidden="true"
         />
+
+        {/* Close button to return straight to the home screen */}
+        {onClose && (
+          <button
+            type="button"
+            onClick={handleClose}
+            disabled={closing}
+            aria-label="Close Happy New Year popup"
+            className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-white/10 border border-amber-300/35 text-amber-100 flex items-center justify-center hover:bg-white/20 active:scale-95 transition-transform"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
 
         {/* Brand & Year Emblem */}
         <div className="relative flex flex-col items-center">

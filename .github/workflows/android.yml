@@ -60,11 +60,6 @@ jobs:
             timeout 60 bash -c "yes | sdkmanager --licenses" || true
           fi
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-provider: basic
-
       - name: Install dependencies
         timeout-minutes: 5
         run: |
@@ -186,6 +181,11 @@ jobs:
           }
           EOF
           fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Build Android Debug APK & Signed Release AAB
         working-directory: android

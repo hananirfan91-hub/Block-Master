@@ -771,9 +771,13 @@ export default function App() {
         </div>
       )}
 
-      {/* Seasonal New Year 2027 Celebration Popup (once per player, expires after Jan 7, 2027) */}
+      {/* Seasonal New Year 2027 Celebration Popup (shows when game opens through Jan 7, 2027) */}
       {newYearOpen && (
-        <NewYear2027Modal open={newYearOpen} onPlay={handleNewYearPlay} />
+        <NewYear2027Modal
+          open={newYearOpen}
+          onPlay={handleNewYearPlay}
+          onClose={() => setNewYearOpen(false)}
+        />
       )}
 
       {/* Android Exit Confirmation */}
